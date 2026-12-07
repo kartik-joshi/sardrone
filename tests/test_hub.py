@@ -52,9 +52,17 @@ def test_build_keeps_labels_and_metadata_but_drops_predictions(frames):
     summary = hub.check(built)
     assert summary["samples"] == 9 and summary["people_boxes"] == 8
     assert summary["frames_without_people"] == 1
-    assert summary["episodes_in_more_than_one_split"] == 0
+    assert summary["episodes_shared_between_splits"] == {"train/val": 0, "train/test": 0, "val/test": 0}
     assert set(source.values("id")).isdisjoint(built.values("id"))  # a copy, the source is untouched
     assert "pred_v4" in source.get_field_schema()
+
+
+def test_check_finds_a_flight_shared_by_only_two_splits(frames):
+    source, out = frames
+    F = fo.ViewField
+    source.save_view("leaky", source.match(F("episode_id").is_in(["ep-0", "ep-2"])))
+    built = hub.build(source, {"train": "tr", "val": "va", "test": "leaky"}, name=out)
+    assert hub.check(built)["episodes_shared_between_splits"] == {"train/val": 0, "train/test": 1, "val/test": 0}
 
 
 def test_the_dataset_card_states_licence_and_attribution():

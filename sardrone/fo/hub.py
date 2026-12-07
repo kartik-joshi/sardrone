@@ -14,6 +14,7 @@ from sardrone.fo import env  # noqa: F401  (must come before `import fiftyone`)
 
 import argparse  # noqa: E402
 import json  # noqa: E402
+from itertools import combinations  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 HUB_NAME = "sardrone-sim"
@@ -58,6 +59,12 @@ def fo_field(name):
     return ViewField(name)
 
 
+def shared_between_splits(dataset, field: str) -> dict[str, int]:
+    """For every pair of splits, how many values of `field` (flights, worlds) are in both."""
+    values = {split: set(dataset.match(fo_field("split") == split).values(field)) for split in SPLITS}
+    return {f"{a}/{b}": len(values[a] & values[b]) for a, b in combinations(SPLITS, 2)}
+
+
 def check(dataset) -> dict:
     """Facts the dataset card quotes; recomputed, not typed by hand."""
     summary = {
@@ -69,12 +76,9 @@ def check(dataset) -> dict:
         "episodes": len(set(dataset.values("episode_id"))),
         "fields": sorted(dataset.get_field_schema().keys()),
     }
-    by_split = {}
-    for split in summary["splits"]:
-        episodes = set(dataset.match(fo_field("split") == split).values("episode_id"))
-        by_split[split] = episodes
-    shared = set.intersection(*by_split.values()) if len(by_split) > 1 else set()
-    summary["episodes_in_more_than_one_split"] = len(shared)
+    for key, field in (("episodes", "episode_id"), ("worlds", "world_id")):
+        if dataset.has_field(field):
+            summary[f"{key}_shared_between_splits"] = shared_between_splits(dataset, field)
     return summary
 
 

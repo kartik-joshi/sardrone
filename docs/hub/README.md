@@ -63,7 +63,7 @@ visible part. Boxes are exact for what they define, not hand-drawn.
 | --- | --- |
 | `ground_truth` | person boxes (visible pixels only) |
 | `split` | train / val / test |
-| `episode_id`, `world`, `world_id`, `seed` | which flight and which generated world |
+| `episode_id`, `world_id`, `seed` | which flight and which generated world |
 | `world` | meadow, park or forest_edge |
 | `altitude_m` | flight altitude: 15, 25 or 40 m |
 | `time_of_day` | noon, golden_hour or dusk (sun direction and light) |
