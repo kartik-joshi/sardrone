@@ -56,7 +56,7 @@ TARGET_FOUND, TARGET_RIGHT = 0.68, 0.59
 class Config(TrainConfig):
     epochs: int = 40
     imgsz: int = 640
-    batch: int = 16
+    batch: int = 8  # 16 of the m size may not fit in 32 GB; the library adds up batches to 64 either way
     optimizer: str = "AdamW"
     lr0: float = 0.001
     warmup_bias_lr: float = 0.0  # what the library uses when it chooses AdamW itself
