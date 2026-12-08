@@ -317,3 +317,30 @@ def test_moved_photos_are_found_but_another_flight_is_refused(tmp_path, review):
 
 def test_a_level_camera_is_said_to_be_one():
     assert "far away" in camera_text({"tilt_deg": 3.0, "facing_deg": 10.0, "height_m": None})
+
+
+def test_training_pieces_hold_their_person_and_empty_ones_hold_nobody():
+    import random
+
+    from sardrone.photoreview import larger
+
+    people = [(0, 0, 40, 60), (3950, 2900, 4000, 3000), (2000, 1500, 2060, 1580)]
+    full, empty = larger.pieces("a", (4000, 3000), people, random.Random(1))
+    assert len(full) == 6 and len(empty) > 30
+    for k, (_, (x0, y0, x1, y1), labels) in enumerate(full):
+        a, b, c, d = people[k // 2]
+        assert labels and 0 <= x0 <= a and c <= x1 <= 4000 and 0 <= y0 <= b and d <= y1 <= 3000
+        assert (x1 - x0, y1 - y0) == (512, 512)
+    for _, t, labels in empty:
+        assert not labels and not any(min(c, t[2]) > max(a, t[0]) and min(d, t[3]) > max(b, t[1]) for a, b, c, d in people)
+
+
+def test_most_people_at_a_share_of_right_flags(monkeypatch):
+    from sardrone.photoreview import evaluate, larger
+
+    monkeypatch.setattr(evaluate, "truth", lambda stem: [(0, 0, 10, 10), (100, 0, 110, 10), (200, 0, 210, 10)])
+    far = (900, 900, 910, 910)
+    pred = {"a": {"boxes": [(0, 0, 10, 10), far, (100, 0, 110, 10), far, far, (200, 0, 210, 10)], "scores": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]}}
+    got = larger.at_precision(pred, 0.6)
+    assert (got["cutoff"], got["marked"], got["flags"], got["people"]) == (0.7, 2, 3, 3)
+    assert larger.at_precision({"a": {"boxes": [far], "scores": [0.9]}})["marked"] == 0

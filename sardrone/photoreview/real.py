@@ -4,7 +4,7 @@
     python -m sardrone.photoreview.real train v19 # from the pretrained YOLO11n
     python -m sardrone.photoreview.real train v20 # from v6 (simulation and SARD photos)
     python -m sardrone.photoreview.real val       # choose
-    python -m sardrone.photoreview.real test      # once
+    python -m sardrone.photoreview.real test      # not any more, see below
 
 HERIDAL's own lists put photos of the same flight in training and test: for most test places a
 training photo was taken from the very same spot. A detector trained on the whole list would be
@@ -25,6 +25,9 @@ Rules, written before either detector was trained:
    may raise as many flags as v0 did there (215), minus v0's 126, with a paired bootstrap over
    photos. The demo changes detector only if the 95 % interval is above zero. Also reported: its
    result at the validation cut-off, and the main result by place code.
+
+CHANGED on 8 December 2026, before v19 or v20 had finished: rules 2 to 4 are replaced by those in
+`larger.py`, which add a third candidate. Do not run `test` here; use the one there.
 
 Not covered: v0's 126 was known when this was written. Photos of one flight resemble each other, so
 the interval, which treats photos as independent, is too narrow.
@@ -175,8 +178,12 @@ def marked_per_photo(pred: dict, cutoff: float) -> np.ndarray:
                      for stem, p in pred.items()], dtype=float)  # fmt: skip
 
 
-def test(version: str, cutoff: float, device: str, v0_cutoff: float = 0.1241) -> dict:
+def test(version: str, cutoff: float, device: str) -> dict:
     old, new = (evaluate.predictions("test", v, device) for v in ("v0", version))
+    return compare(version, new, cutoff, old)
+
+
+def compare(version: str, new: dict, cutoff: float, old: dict, v0_cutoff: float = 0.1241) -> dict:
     if list(old) != list(new):
         raise ValueError("the two runs cover different photos")
     flags = sum(s >= v0_cutoff for p in old.values() for s in p["scores"])
