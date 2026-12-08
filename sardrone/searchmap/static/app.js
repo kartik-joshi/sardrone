@@ -227,7 +227,8 @@ function pinMarks() {
     at: [p.lon, p.lat], letter: p.kind === "sighting" ? "S" : "C", shape: p.kind === "sighting" ? "round" : "diamond",
     text: [p.kind === "sighting" ? "Sighting" : "Clue", when(p.time), p.note].filter(Boolean).join("\n"),
   }));
-  for (const f of state.doc.flags) {
+  const order = ["rejected", "unreviewed", "unsure", "confirmed"]; // several can share one spot: confirmed on top
+  for (const f of [...state.doc.flags].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))) {
     const shown = f.status === "confirmed" || f.status === "unsure";
     if (!shown && !$("showAllFlags").checked) continue;
     const camera = f.position_kind === "camera";
