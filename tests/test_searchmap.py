@@ -3,6 +3,7 @@
 import http.client
 import json
 import math
+import os
 import re
 import threading
 from pathlib import Path
@@ -10,8 +11,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from sardrone import coords
 from sardrone.searchmap import doc as docs
-from sardrone.searchmap import coords, formats, prob, rings
+from sardrone.searchmap import formats, prob, rings
 from sardrone.searchmap.formats import MapError
 from sardrone.searchmap.prob import Frame, Grid
 from sardrone.searchmap.server import make_server
@@ -564,8 +566,10 @@ def test_degrees_as_people_write_them(text):
 @pytest.mark.parametrize("text", ["", "hello", "43,5 17,2", "95 17", "17.7", "43 75 N 17 1 E", "55 S 334000 6250000", "33T YJ 208 1", "61T YJ 20877 10270",
                                   "33T AA 20877 10270", "43 24.6 N 17 43.6 N", "43.5.1 N 17 E", None, 5])  # fmt: skip
 def test_a_position_that_is_unclear_is_refused(text):
-    with pytest.raises(formats.MapError):
+    with pytest.raises(coords.PlaceError):
         coords.parse(text)
+    with pytest.raises(MapError):
+        session().apply({"op": "set_start", "place": text if text is not None else ""})
 
 
 def test_start_and_pins_can_be_typed_and_suggestions_can_be_read_out():
@@ -577,3 +581,10 @@ def test_start_and_pins_can_be_typed_and_suggestions_can_be_read_out():
     state = s.state()
     assert s.doc["pins"][0]["lat"] == 43.43 and "place" not in s.doc["pins"][0]
     assert state["places"]["start"]["mgrs"].startswith("33T") and all("mgrs" in a["place"] for a in state["result"]["next"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such file modes")
+def test_saved_searches_are_for_this_user_only(tmp_path):
+    s = docs.Session(tmp_path / "a.json")
+    s.apply({"op": "set_title", "title": "x"})
+    assert (tmp_path / "a.json").stat().st_mode & 0o077 == 0

@@ -15,8 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from sardrone import filelock
-from sardrone.searchmap import coords, formats, prob
+from sardrone import coords, filelock
+from sardrone.searchmap import formats, prob
 from sardrone.searchmap.formats import MapError, number, text
 from sardrone.searchmap.rings import CATEGORIES, SOURCES
 
@@ -72,7 +72,10 @@ def make_search(data: dict, search_id: int) -> dict:
 def place(data: dict) -> list[float]:
     """[longitude, latitude] from typed coordinates (`place`) or from a click (`lat`, `lon`)."""
     if data.get("place") is not None:
-        lat, lon = coords.parse(data["place"])
+        try:
+            lat, lon = coords.parse(data["place"])
+        except coords.PlaceError as error:
+            raise MapError(str(error)) from error
         return [lon, lat]
     return formats.position([data.get("lon"), data.get("lat")])
 
@@ -371,7 +374,9 @@ def _pack(a: np.ndarray) -> str:
 def write_file(path: Path, content: str) -> None:
     """Replace the file in one step, so a crash never leaves half a search."""
     part = path.with_name(path.name + ".part")
-    with open(part, "w", encoding="utf-8") as f:
+    part.unlink(missing_ok=True)
+    private = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # names and places: for this user only
+    with open(private, "w", encoding="utf-8") as f:
         f.write(content)
         f.flush()
         os.fsync(f.fileno())

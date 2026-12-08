@@ -71,3 +71,4 @@ ul.list { list-style: none; padding: 0; }
 
 .place { white-space: pre-line; font-variant-numeric: tabular-nums; margin: 4px 0; }
 .row label.wide { flex: 1 1 180px; }
+#numbers b { white-space: nowrap; }
