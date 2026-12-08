@@ -1771,3 +1771,32 @@ inside the 0.05 to 0.07 spread between seeds of v4 and v6, so this supports
 "freezing costs nothing", not "freezing is better". HERIDAL has 101 images
 and the intervals overlap widely. The temporary exports were deleted after
 the runs.
+
+## 8 Dec 2026: at most three checks per target
+
+**Problem.** After a rejected check the mission ignored the target for 30 s, counted from
+the rejection, so the time could run out while the drone was still flying back to its lane. In
+`test-014` of the confidence-floor batch, three spots were rejected 3, 2 and 2 times, with
+nothing in view in any of those orbits.
+
+**Change.** `SearchConfig.max_checks = 3`: after three rejected checks a target is ignored for
+the rest of the flight (`None` = the old behaviour). Agent flights use the same rule.
+
+**Test.** `FakeDrone`, no Gazebo. Added spots look like a person from the lane but not from the
+orbit, and each orbit misses a real person 30 % of the time. Twenty searches each at 15 m and 25 m,
+120 people per row:
+
+| Spots | Found, no limit | Found, limit 3 | Finished, no limit | Finished, limit 3 |
+| --- | --- | --- | --- | --- |
+| none | 113 | 111 | 40 of 40 | 40 of 40 |
+| one | 120 | 116 | 40 of 40 | 40 of 40 |
+| two, close together | 80 | 114 | 6 of 40 | 40 of 40 |
+
+- With two spots the average flight falls from about 21 to 9 minutes.
+- The price is a few people who needed a fourth look. Limits of one or two lost more in an
+  earlier run of 15 searches per setting.
+- Starting the 30 s on return to the lane was tried too: hardly faster, and fewer people found.
+
+**How far to trust this.** The spots and the 30 % are assumptions, and nothing was flown on PX4.
+The limit would not have shortened `test-014`: no spot there was checked more than three times.
+The closed-loop tables in `docs/results/` are from before this change.

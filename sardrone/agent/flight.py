@@ -237,8 +237,7 @@ class AgentSearch(SearchRecorder):
             self.confirmed.add(target)
             description = describe(self.truth.get(matched))
         else:
-            self._rejected_until[target] = self.now_ns + int(self.config.retry_after_s * 1e9)
-            self.false_alarms += 1
+            self._reject(target)
             description = None
         self._enter(RESUME, "confirmed" if ok else "not confirmed")
         await self._fly_line((resume_at[0], resume_at[1], self._down_for(self._search_altitude_m)),

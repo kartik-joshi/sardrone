@@ -467,6 +467,68 @@ def test_unconfirmed_sighting_is_a_false_alarm_and_search_resumes(tmp_path):
     assert sidecar["event_counts"]["search_complete"] == 1  # the lanes were still finished
 
 
+class LaneOnlyDetector:
+    """The nameless oracle, plus fixed spots that look like a person from the
+    lane but not from the lower confirmation orbit."""
+
+    name = "lane-only"
+
+    def __init__(self, truth, spots):
+        self.people = nameless(truth)
+        self.ghosts = [nameless([], ghost_at=spot) for spot in spots]
+
+    def detect(self, pose, jpeg=None):
+        found = self.people.detect(pose)
+        if pose.position.z > 13.0:
+            for ghost in self.ghosts:
+                found += ghost.detect(pose)
+        return found
+
+
+def test_spots_that_never_confirm_are_given_up_and_the_search_finishes(tmp_path):
+    """Two such spots close together used to take turns until the battery was low."""
+    _, truth = world_people()
+    results = {}
+    for limit in (None, 3):
+        folder = tmp_path / str(limit)
+        folder.mkdir()
+        detector = LaneOnlyDetector(truth, [(4.0, 8.0), (-6.0, 12.0)])
+        _, recorder, episode, sidecar = search(folder, truth=truth, detector=detector, config=SearchConfig(max_checks=limit))
+        results[limit] = recorder, sidecar, [log.message for log in episode.decoded(TOPIC_EVENTS)]
+    unlimited, _, _ = results[None]
+    assert ("RTL", "battery low") in unlimited.transitions and unlimited.false_alarms > 10
+    recorder, sidecar, events = results[3]
+    assert ("RTL", "search complete") in recorder.transitions
+    assert recorder.rejections and max(recorder.rejections.values()) <= 3
+    assert sidecar["mission_metrics"]["false_alarms"] == sum(recorder.rejections.values())
+    assert sidecar["people_found"] == 3 and sidecar["mission_metrics"]["false_reports"] == 0
+    assert any("ignored from now on (3 checks)" in e for e in events)
+
+
+def test_a_person_missed_by_two_checks_is_still_found_by_the_third(tmp_path):
+    _, truth = world_people()
+
+    class ShyPeople:
+        """Nobody is seen during the first two orbits."""
+
+        name = "shy"
+
+        def __init__(self):
+            self.inner, self.orbits, self.low = nameless(truth), 0, False
+
+        def detect(self, pose, jpeg=None):
+            low = pose.position.z <= 13.0 and self.started
+            self.orbits += low and not self.low
+            self.low = low
+            self.started = self.started or pose.position.z > 14.0
+            return [] if low and self.orbits <= 2 else self.inner.detect(pose)
+
+        started = False
+
+    _, recorder, _, sidecar = search(tmp_path, truth=truth, detector=ShyPeople())
+    assert recorder.false_alarms == 2 and sidecar["people_found"] == 3
+
+
 class ThirstyDrone(FakeDrone):
     BATTERY_DRAIN_PERCENT_PER_S = 1.0  # 100 % -> 30 % in 70 s
 

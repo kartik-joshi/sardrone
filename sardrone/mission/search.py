@@ -96,6 +96,10 @@ class SearchConfig:
     orbit_arc_deg: float = 120.0  # the "short orbit"
     confirm_min_frames: int = 10  # frames with the target in view, to accept it
     retry_after_s: float = 30.0  # ignore a rejected sighting for this long
+    # After this many rejected checks a target is ignored for the rest of the
+    # flight (None = no limit). Without it, things that look like a person from
+    # the lane but not from the orbit are checked until the battery runs low.
+    max_checks: int | None = 3
     battery_rtl_percent: float = 30.0
     # Tracker (object memory). A sighting is acted on only once its track
     # has been seen `track_min_hits` times; a track may coast unseen for
@@ -184,6 +188,7 @@ class SearchRecorder(FlightRecorder):
         self.orbits: list[dict] = []  # centre and radius of each confirmation circle
         self.confirmed: set[str] = set()
         self._rejected_until: dict[str, int] = {}
+        self.rejections: dict[str, int] = {}  # target -> checks that did not confirm it
         # Perception, refreshed once per camera frame by _sample().
         self.tracker = Tracker(max_age=config.track_max_age, min_hits=config.track_min_hits)
         self.sightings: list[Sighting] = []  # what the detector saw in the latest frame
@@ -354,10 +359,20 @@ class SearchRecorder(FlightRecorder):
             if floor is not None and sighting.confidence < floor:
                 continue
             key = self._key(sighting)
-            if key in self.confirmed or self.now_ns < self._rejected_until.get(key, 0):
+            if key in self.confirmed or self._given_up(key) or self.now_ns < self._rejected_until.get(key, 0):
                 continue
             fresh.append(sighting)
         return fresh
+
+    def _given_up(self, key: str) -> bool:
+        limit = self.config.max_checks
+        return limit is not None and self.rejections.get(key, 0) >= limit
+
+    def _reject(self, key: str) -> None:
+        """A check did not confirm this target: leave it alone for a while, or for good."""
+        self._rejected_until[key] = self.now_ns + int(self.config.retry_after_s * NS_PER_SEC)
+        self.rejections[key] = self.rejections.get(key, 0) + 1
+        self.false_alarms += 1
 
     def _watch_search(self):
         if self._battery_low():
@@ -514,10 +529,9 @@ class SearchRecorder(FlightRecorder):
             self._report(sighting, estimate, frames, key)
             self._enter(RESUME, "reported")
         else:
-            until = self.now_ns + int(self.config.retry_after_s * NS_PER_SEC)
-            self._rejected_until[key] = until
-            self.false_alarms += 1
-            self._event(EVENT_FALSE_ALARM, f"{name} in view for only {frames} frames")
+            self._reject(key)
+            given_up = f", ignored from now on ({self.rejections[key]} checks)" if self._given_up(key) else ""
+            self._event(EVENT_FALSE_ALARM, f"{name} in view for only {frames} frames{given_up}")
             self._enter(RESUME, "not confirmed")
         await self._fly_line(
             (resume_at[0], resume_at[1], self._down_for(self._search_altitude_m)),
