@@ -293,3 +293,8 @@ def test_an_empty_folder_is_an_error(tmp_path):
     with pytest.raises(ValueError, match="no JPEG"):
         run(tmp_path)
     assert not (tmp_path / "out").exists()
+
+
+def test_positions_are_also_given_as_grid_references(review):
+    assert review.for_page()["photos"][0]["mgrs"].startswith("28T") and review.for_page()["photos"][1]["mgrs"] is None
+    assert "28T" in review.csv() and review.csv().startswith("\ufeff")

@@ -22,6 +22,7 @@ main { padding:20px; max-width:1400px; margin:0 auto }
 .frame { position:relative; background:#dfe6e2; border-radius:8px; overflow:hidden; line-height:0 }
 .frame img { width:100%; display:block } .crop img { aspect-ratio:1 }
 .box { position:absolute; border:3px solid var(--mark); box-shadow:0 0 0 1px #fff; pointer-events:none; border-radius:2px }
+.box.confirmed { border-color:#16c27f } .box.unsure { border-color:#ffb000 }
 .crop .box { border-width:2px; box-shadow:none }
 .row { display:flex; flex-wrap:wrap; gap:10px; margin:14px 0; align-items:center }
 .yes { background:var(--go); color:#fff; border-color:var(--go) } .no { background:var(--stop); color:#fff; border-color:var(--stop) } .maybe { background:var(--wait); color:#fff; border-color:var(--wait) }
@@ -30,6 +31,8 @@ kbd { font:600 13px ui-monospace,monospace; border:1px solid currentColor; borde
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; list-style:none; padding:0; margin:14px 0 }
 .card { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; height:100% }
 .card .text { padding:10px; display:grid; gap:6px; overflow-wrap:anywhere } .card>button { padding:0; border:0; border-radius:0; display:block; width:100% } .card img { width:100%; display:block; aspect-ratio:4/3; object-fit:cover }
+.card .crop, .card img.square { border-radius:0 } .card .crop img, .card img.square { aspect-ratio:1 }
+button:disabled { opacity:.45; cursor:default }
 .empty { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:24px; max-width:640px }
 dialog { width:96vw; height:94vh; max-width:none; max-height:none; border:0; border-radius:10px; padding:0 }
 dialog[open] { display:flex; flex-direction:column } dialog::backdrop { background:#000a }
@@ -60,7 +63,7 @@ dialog[open] { display:flex; flex-direction:column } dialog::backdrop { backgrou
 <script>
 "use strict";
 const $ = id => document.getElementById(id), main = $("main"), viewer = $("viewer");
-let data, tab = "check", past = [], open = null, full = false, marking = false, busy = false, seen = false, rejected = false;
+let data, tab = "check", past = [], open = null, full = false, marking = false, busy = false, seen = false, rejected = false, group = null;
 
 // Everything from files (names!) goes in as text, never as HTML.
 function el(tag, props = {}, ...kids) {
@@ -80,7 +83,7 @@ async function send(path, body) {
 }
 const waiting = () => data.flags.filter(f => f.status === "unreviewed").sort((a, b) => b.confidence - a.confidence);
 const photoOf = f => data.photos[f.photo];
-const place = p => p.latitude === null ? "No GPS position in this photo" : `Camera at ${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}`;
+const place = p => p.latitude === null ? "No GPS position in this photo" : `Camera at ${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}` + (p.mgrs ? ` (${p.mgrs})` : "");
 const when = p => p.time ? p.time.replace("T", " ") : "No time in this photo";
 const ORDER = ["confirmed", "unsure", "rejected"], LABEL = {confirmed: "Person", rejected: "Not a person", unsure: "Unsure", unreviewed: "Not checked"};
 function outline(f, p, left = 0, top = 0) {  // p: the photo, or the crop that starts at (left, top)
@@ -90,31 +93,60 @@ function outline(f, p, left = 0, top = 0) {  // p: the photo, or the crop that s
   return b;
 }
 async function decide(f, status, remember = true) {
-  if (busy || (remember && tab === "check" && !seen)) return;  // never decide about a picture that is not on screen yet
+  if (busy || (remember && tab === "check" && group === null && !seen)) return;  // never decide about a picture that is not on screen yet
   busy = true;
-  if (await send("/decide", {flag: f.id, status})) { if (remember) past.push([f.id, f.status]); f.status = status; draw(); }
+  if (await send("/decide", {flag: f.id, status})) { if (remember) past.push([[f.id, f.status]]); f.status = status; draw(); }
   busy = false;
 }
 async function undo() {
   if (!past.length || busy) return;
-  const [id, before] = past[past.length - 1];
-  await decide(data.flags[id], before, false);
-  if (data.flags[id].status === before) { past.pop(); draw(); }
+  const step = past[past.length - 1];  // one decision, or all of a group
+  while (step.length) {
+    const [id, before] = step[step.length - 1];
+    await decide(data.flags[id], before, false);
+    if (data.flags[id].status !== before) return;  // not saved: the rest stays to be undone
+    step.pop();
+  }
+  past.pop(); draw();
 }
 
+// Many flags in one photo are often the same stones. Their close-ups side by side, so the rest is never rejected unseen.
+const together = i => data.flags.filter(f => f.photo === i && f.status === "unreviewed").sort((a, b) => b.confidence - a.confidence);
+function drawGroup() {
+  const list = together(group), p = data.photos[group];
+  if (!list.length) { group = null; return drawCheck(); }
+  const rest = el("button", {className: "no", disabled: true, onclick: async () => {
+    if (busy) return;
+    busy = true;
+    const step = [];
+    for (const f of list) { if (!await send("/decide", {flag: f.id, status: "rejected"})) break; step.push([f.id, f.status]); f.status = "rejected"; }
+    if (step.length) past.push(step);
+    busy = false; draw(); scrollTo(0, 0);
+  }}, list.length === 1 ? "This one is not a person" : `All ${list.length} shown here are not people`);
+  let loaded = 0;
+  const close = f => el("li", {}, el("div", {className: "card"},
+    el("div", {className: "frame crop"}, el("img", {src: `/crop/${f.id}`, alt: "Close-up of a flagged spot, outlined", onload: () => { rest.disabled = ++loaded < list.length; }}), outline(f, {width: f.crop[2], height: f.crop[2]}, f.crop[0], f.crop[1])),
+    el("div", {className: "text"}, el("button", {className: "yes", onclick: () => decide(f, "confirmed")}, "Person"), el("button", {className: "maybe", onclick: () => decide(f, "unsure")}, "Unsure"))));
+  main.append(el("h2", {}, `${p.photo}: ${list.length} flags together`), el("p", {className: "soft"}, "First pick out every person and every spot you are unsure about. Then reject the rest with the button below them."),
+    el("div", {className: "row"}, el("button", {onclick: () => { group = null; draw(); }}, "Back to one at a time"), el("button", {onclick: () => show(group)}, "Open full photo"), el("button", {onclick: undo, disabled: !past.length}, "Undo")),
+    el("ul", {className: "grid"}, ...list.map(close)), el("div", {className: "row"}, rest));
+}
 function drawCheck() {
+  if (group !== null) return drawGroup();
   const list = waiting(), back = el("button", {onclick: undo, disabled: !past.length}, "Undo ", el("kbd", {}, "Z"));
   if (!list.length) return main.append(el("div", {className: "empty"}, el("h2", {}, data.flags.length ? "All flags are checked" : "Nothing was flagged"),
     el("p", {}, "People can still be in these photos. Next, look through the photos yourself."),
     el("div", {className: "row"}, el("button", {className: "yes", onclick: () => go("photos")}, "Look through photos"), back)));
   const f = list[0], p = photoOf(f);
   seen = false;
+  const same = together(f.photo).length;
   main.append(el("h2", {}, "Is this a person?"), el("p", {className: "soft num"}, `${list.length} left, most likely first. ${p.photo}. ${when(p)}. ${place(p)}. ${p.camera}`),
     el("div", {className: "row"},
       el("button", {className: "yes", onclick: () => decide(f, "confirmed")}, "Person ", el("kbd", {}, "P")),
       el("button", {className: "no", onclick: () => decide(f, "rejected")}, "Not a person ", el("kbd", {}, "N")),
       el("button", {className: "maybe", onclick: () => decide(f, "unsure")}, "Unsure ", el("kbd", {}, "U")), back,
-      el("button", {onclick: () => show(f.photo)}, "Open full photo ", el("kbd", {}, "O"))),
+      el("button", {onclick: () => show(f.photo)}, "Open full photo ", el("kbd", {}, "O")),
+      same > 3 ? el("button", {onclick: () => { group = f.photo; draw(); }}, `Check the ${same} in this photo together`) : null),
     el("div", {className: "check"},
       el("div", {className: "frame crop"}, el("img", {src: `/crop/${f.id}`, alt: "Close-up of the flagged spot, outlined", onload: () => { seen = true; }, onerror: () => { seen = true; fail("The close-up is missing. Open the full photo before you decide."); }}), outline(f, {width: f.crop[2], height: f.crop[2]}, f.crop[0], f.crop[1])),
       el("div", {className: "frame"}, el("img", {src: `/thumb/${f.photo}`, alt: "The whole photo, with the spot outlined"}), outline(f, p))));
@@ -122,8 +154,8 @@ function drawCheck() {
 function drawPhotos() {
   const todo = data.photos.filter(p => !p.looked_through && !p.error).length, bad = data.photos.filter(p => p.error);
   main.append(el("h2", {}, "Look through the photos yourself"), el("p", {className: "soft"}, `${todo} of ${data.photos.length} not looked through yet. Open one to zoom in or mark a person the detector missed.`));
-  if (bad.length) main.append(el("p", {role: "alert"}, el("strong", {}, `${bad.length} could not be read and were NOT checked. Scan again to retry them: `), bad.map(p => p.photo).join(", ")));
-  if (data.not_checked.length) main.append(el("p", {role: "alert"}, el("strong", {}, `${data.not_checked.length} videos, raw or HEIC files were NOT checked: `), data.not_checked.slice(0, 20).join(", ") + (data.not_checked.length > 20 ? " and more" : "")));
+  if (bad.length) main.append(el("p", {role: "alert"}, el("strong", {}, `Could not be read and were NOT checked (${bad.length}). Scan again to retry them: `), bad.map(p => p.photo).join(", ")));
+  if (data.not_checked.length) main.append(el("p", {role: "alert"}, el("strong", {}, `Videos, raw and HEIC files are NOT checked (${data.not_checked.length}): `), data.not_checked.slice(0, 20).join(", ") + (data.not_checked.length > 20 ? " and more" : "")));
   main.append(el("ul", {className: "grid"}, ...data.photos.map((p, i) => p.error ? null : el("li", {}, el("div", {className: "card"},
     el("button", {onclick: () => show(i), ariaLabel: "Open " + p.photo}, el("img", {src: `/thumb/${i}`, alt: "", loading: "lazy"})),
     el("div", {className: "text"}, el("span", {}, p.photo), el("span", {className: "soft num"}, (p.looked_through ? "Looked through" : "Not looked through") + `, ${data.flags.filter(f => f.photo === i).length} flags`))))).filter(Boolean)));
@@ -138,7 +170,7 @@ function drawFound() {
   if (noGps) main.append(el("p", {role: "alert"}, el("strong", {}, `${noGps} of the people and unsure spots have no GPS position and are missing from the map file.`), " They are in the CSV."));
   if (!shown.length) return main.append(el("div", {className: "empty"}, "Nothing marked as a person or unsure yet."));
   main.append(el("ul", {className: "grid"}, ...shown.map(f => { const p = photoOf(f); return el("li", {}, el("div", {className: "card"},
-    el("button", {onclick: () => show(f.photo), ariaLabel: "Open " + p.photo}, el("img", {src: `/crop/${f.id}`, alt: "", loading: "lazy"})),
+    el("button", {onclick: () => show(f.photo), ariaLabel: "Open " + p.photo}, el("img", {className: "square", src: `/crop/${f.id}`, alt: "", loading: "lazy"})),
     el("div", {className: "text"}, el("strong", {}, LABEL[f.status] + (f.source === "person" ? " (marked by hand)" : "")), el("span", {}, p.photo), el("span", {className: "soft num"}, when(p)), el("span", {className: "num"}, place(p)), el("span", {className: "soft"}, p.camera),
       f.source !== "person" ? el("button", {onclick: () => decide(f, "unreviewed")}, "Check again")
         : f.status === "rejected" ? el("button", {onclick: () => decide(f, "confirmed")}, "Put back") : el("button", {onclick: () => decide(f, "rejected")}, "Remove")))); })));
@@ -150,7 +182,7 @@ function draw() {
   main.replaceChildren(); ({check: drawCheck, photos: drawPhotos, found: drawFound})[tab]();
   if (open !== null) drawViewer();
 }
-function go(t) { tab = t; draw(); scrollTo(0, 0); }
+function go(t) { tab = t; group = null; draw(); scrollTo(0, 0); }
 
 // ---- one photo, full size ----
 function show(i) { open = i; full = false; marking = false; if (!viewer.open) viewer.showModal(); drawViewer(); }
@@ -164,7 +196,7 @@ function drawViewer() {
   let img = sheet.querySelector("img");
   if (!img || img.dataset.i !== String(open)) { img = el("img", {src: `/photo/${open}`, alt: p.photo, onload: () => { $("v-done").disabled = false; }, onerror: () => fail("This photo cannot be opened. Is the disk or memory card still connected?")}); $("v-done").disabled = true; img.dataset.i = open; }
   img.width = p.width * scale; img.height = p.height * scale;
-  sheet.replaceChildren(img, ...data.flags.filter(f => f.photo === open && f.status !== "rejected").map(f => outline(f, p)));
+  sheet.replaceChildren(img, ...data.flags.filter(f => f.photo === open && f.status !== "rejected").map(f => { const b = outline(f, p); b.classList.add(f.status); return b; }));
 }
 $("v-size").onclick = () => { full = !full; drawViewer(); if (full) { const v = viewer.querySelector(".view"); v.scrollTo((v.scrollWidth - v.clientWidth) / 2, (v.scrollHeight - v.clientHeight) / 2); } };
 $("v-mark").onclick = () => { marking = !marking; drawViewer(); };
@@ -194,7 +226,7 @@ $("sheet").onclick = async e => {
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.tab));
 addEventListener("resize", () => { if (open !== null) drawViewer(); });
 addEventListener("keydown", e => {
-  if (viewer.open || tab !== "check" || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (viewer.open || tab !== "check" || group !== null || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   const f = waiting()[0], k = e.key.toLowerCase();
   if (k === "z") undo(); else if (!f) return; else if (k === "p") decide(f, "confirmed"); else if (k === "n") decide(f, "rejected"); else if (k === "u") decide(f, "unsure"); else if (k === "o") show(f.photo);
 });

@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sardrone import filelock
+from sardrone import coords, filelock
 
 VERSION = 2
 STATUSES = ("unreviewed", "confirmed", "rejected", "unsure")
@@ -41,6 +41,11 @@ def camera_text(p: dict) -> str:
         return f"Camera looked straight down{height}."
     facing = "an unknown direction" if p["facing_deg"] is None else COMPASS[round(p["facing_deg"] / 45) % 8]
     return f"Camera looked towards {facing}, {-p['tilt_deg']:.0f} degrees below level{height}."
+
+
+def grid_reference(p: dict) -> str | None:
+    """MGRS / USNG, which many teams use on the radio."""
+    return None if p["latitude"] is None or abs(p["latitude"]) > 80 else coords.to_mgrs(p["latitude"], p["longitude"])
 
 
 class Review:
@@ -183,7 +188,7 @@ class Review:
 
     def for_page(self) -> dict:
         with self.lock:
-            photos = [{**p, "camera": camera_text(p)} for p in self.data["photos"]]
+            photos = [{**p, "camera": camera_text(p), "mgrs": grid_reference(p)} for p in self.data["photos"]]
             return {**{k: v for k, v in self.data.items() if k != "log"}, "photos": photos}
 
     # ---- results ----
@@ -211,12 +216,12 @@ class Review:
         """Every flag, also those without a position."""
         out = io.StringIO()
         w = csv.writer(out)
-        w.writerow(["flag", "photo", "status", "flagged_by", "confidence", "photo_time", "camera_latitude", "camera_longitude",
+        w.writerow(["flag", "photo", "status", "flagged_by", "confidence", "photo_time", "camera_latitude", "camera_longitude", "camera_mgrs",
                     "camera_height_above_takeoff_m", "camera_facing_deg", "camera_tilt_deg", "x0", "y0", "x1", "y1", "decided_utc"])  # fmt: skip
         with self.lock:
             for f in self.data["flags"]:
                 p = self.data["photos"][f["photo"]]
                 name = "'" + p["photo"] if p["photo"][:1] in "=+-@" else p["photo"]  # a spreadsheet must not run a file name
                 w.writerow([f["id"], name, f["status"], f["source"], f["confidence"], p["time"], p["latitude"], p["longitude"],
-                            p["height_m"], p["facing_deg"], p["tilt_deg"], *f["box"], f["decided"]])  # fmt: skip
+                            grid_reference(p), p["height_m"], p["facing_deg"], p["tilt_deg"], *f["box"], f["decided"]])  # fmt: skip
         return "﻿" + out.getvalue()  # the mark that makes Excel read accents correctly
