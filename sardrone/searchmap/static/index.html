@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search map (prototype)</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <h1>Search map</h1>
+  <input id="title" aria-label="Name of this search" placeholder="Name of this search" maxlength="200">
+  <span id="invented" class="tag" hidden>INVENTED DEMO CASE</span>
+  <span id="saved" class="quiet"></span>
+  <button id="undo">Undo</button>
+  <button id="redo">Redo</button>
+</header>
+<p id="warning"><strong>Prototype for planning support only.</strong>
+  Do not rely on it in a real search. A searched area is never “cleared”: the chance there only gets smaller.</p>
+<main>
+<aside>
+  <section id="begin">
+    <p>Start with the <button id="demo" class="primary">invented demo area</button> or set up your own search below.</p>
+  </section>
+
+  <section>
+    <h2>1. Last known point</h2>
+    <form id="startForm" class="row">
+      <label>Latitude <input name="lat" type="number" step="any" min="-80" max="80" required></label>
+      <label>Longitude <input name="lon" type="number" step="any" min="-180" max="180" required></label>
+      <button>Set</button>
+    </form>
+    <button id="pickStart">Click it on the map</button>
+  </section>
+
+  <section>
+    <h2>2. Who is missing?</h2>
+    <label>Category <select id="category"></select></label>
+    <form id="customForm" hidden>
+      <p class="quiet">Straight-line distance from the last known point, in km.</p>
+      <div class="row">
+        <label>25 % <input name="q0" type="number" step="any" min="0.05" required></label>
+        <label>50 % <input name="q1" type="number" step="any" min="0.05" required></label>
+        <label>75 % <input name="q2" type="number" step="any" min="0.05" required></label>
+        <label>95 % <input name="q3" type="number" step="any" min="0.05" placeholder="optional"></label>
+      </div>
+      <label>Where the numbers come from <input name="source" maxlength="300"></label>
+      <button>Use these distances</button>
+    </form>
+    <div id="ringInfo" class="quiet"></div>
+    <label>Map width <select id="window">
+      <option value="">Fit the category (20 km at most)</option>
+      <option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option>
+      <option value="30">30 km</option><option value="40">40 km</option>
+    </select></label>
+  </section>
+
+  <section>
+    <h2>3. Searched areas</h2>
+    <div class="row">
+      <button id="drawArea">Draw an area</button>
+      <button id="drawTrack">Draw a track</button>
+      <button id="importSearch">Import GeoJSON or GPX</button>
+    </div>
+    <div class="row demoOnly" hidden>
+      <button data-demo="searched_area.geojson">Sample area</button>
+      <button data-demo="team_track.gpx">Sample GPX track</button>
+    </div>
+    <form id="searchForm" class="card" hidden>
+      <h3 id="searchFormTitle">New searched area</h3>
+      <label id="shapeRow">Shape <select name="shape"></select></label>
+      <label>Name or team <input name="name" maxlength="200"></label>
+      <label>When <input name="time" type="datetime-local"></label>
+      <label id="widthRow">Metres covered on each side of the track
+        <input name="width" type="number" min="1" max="1000" step="any"></label>
+      <label id="closeRow"><span><input name="outline" type="checkbox"> The track is the outline of the area</span></label>
+      <fieldset>
+        <legend>If the person was there, how likely is it that this search would have found them?</legend>
+        <label><input type="radio" name="pod" value="0.3" required> Quick look (30 %)</label>
+        <label><input type="radio" name="pod" value="0.5"> Normal search (50 %)</label>
+        <label><input type="radio" name="pod" value="0.7"> Careful search (70 %)</label>
+        <label><input type="radio" name="pod" value="typed"> My own value:
+          <input name="podTyped" type="number" min="1" max="99" step="any" aria-label="Detection in percent"> %</label>
+        <p class="quiet">The three ready-made values are stand-ins chosen for this prototype, not measurements. Use your team's own number when you have one.</p>
+      </fieldset>
+      <label>Note <input name="note" maxlength="1000"></label>
+      <div class="row">
+        <button class="primary" id="searchSubmit">Add</button>
+        <button type="button" id="searchRedraw">Redraw the shape</button>
+        <button type="button" id="searchCancel">Cancel</button>
+      </div>
+    </form>
+    <ul id="searches" class="list"></ul>
+  </section>
+
+  <section>
+    <h2>4. Worth searching next</h2>
+    <label>Size of one area <select id="block">
+      <option value="0.1">about 0.1 km²</option><option value="0.25">about 0.25 km²</option>
+      <option value="0.5">about 0.5 km²</option><option value="1">about 1 km²</option>
+      <option value="2">about 2 km²</option>
+    </select></label>
+    <ol id="next" class="list"></ol>
+    <p class="quiet">Ranked by chance per area only. Terrain, trails, hazards, access and travel time are not considered; that is your judgement.</p>
+  </section>
+
+  <section>
+    <h2>5. Sightings, clues, photo flags</h2>
+    <div class="row">
+      <button id="addPin">Add a pin on the map</button>
+      <button id="importFlags">Import photo flags</button>
+      <button data-demo="photo_flags.geojson" class="demoOnly" hidden>Sample flags</button>
+    </div>
+    <form id="pinForm" class="card" hidden>
+      <h3 id="pinFormTitle">New pin</h3>
+      <label>Kind <select name="kind"><option value="sighting">Sighting</option><option value="clue">Clue</option></select></label>
+      <label>When <input name="time" type="datetime-local"></label>
+      <label>Note <input name="note" maxlength="1000"></label>
+      <div class="row"><button class="primary">Save pin</button><button type="button" id="pinCancel">Cancel</button></div>
+    </form>
+    <ul id="pins" class="list"></ul>
+    <div id="flagBox" hidden>
+      <p id="flagInfo"></p>
+      <label><span><input type="checkbox" id="showAllFlags"> Also show rejected and unreviewed flags</span></label>
+      <button id="clearFlags">Remove all photo flags</button>
+    </div>
+    <p class="quiet">Pins and photo flags never change the probabilities. You decide what they mean.</p>
+  </section>
+
+  <section>
+    <h2>6. Save, reopen, export</h2>
+    <div class="row">
+      <a class="button" id="save" href="api/save" download="search.sarmap.json">Save search file</a>
+      <button id="open">Open search file</button>
+      <button id="new">New search</button>
+    </div>
+    <div class="row">
+      <a class="button" id="export" href="api/export" download="search-export.geojson">Export GeoJSON</a>
+      <label><span><input type="checkbox" id="exportCells"> with the probability blocks</span></label>
+    </div>
+    <h3>Map background</h3>
+    <p id="backgroundInfo" class="quiet"></p>
+    <div class="row">
+      <button id="bgGeojson">Import GeoJSON</button>
+      <button id="bgImage">Import PNG or JPEG</button>
+      <button id="bgRemove">Remove</button>
+    </div>
+    <form id="imageForm" class="card" hidden>
+      <h3>Where are the image's edges?</h3>
+      <p class="quiet">North must be up. Decimal degrees.</p>
+      <div class="row">
+        <label>North <input name="north" type="number" step="any" required></label>
+        <label>South <input name="south" type="number" step="any" required></label>
+        <label>West <input name="west" type="number" step="any" required></label>
+        <label>East <input name="east" type="number" step="any" required></label>
+      </div>
+      <div class="row"><button class="primary">Use image</button><button type="button" id="imageCancel">Cancel</button></div>
+    </form>
+  </section>
+</aside>
+
+<div id="mapBox">
+  <div id="numbers" hidden>
+    <div><b id="onMap"></b><span>on this map</span></div>
+    <div><b id="outside"></b><span id="outsideNote"></span></div>
+    <div><b id="found"></b><span>chance the searches so far would have found the person</span></div>
+  </div>
+  <div id="mode" role="status" hidden><span id="modeText"></span>
+    <button id="modeDone">Finish</button><button id="modeCancel">Cancel</button></div>
+  <canvas id="map" tabindex="0" aria-label="Map. Drag to move, scroll to zoom, plus and minus keys also zoom."></canvas>
+  <div id="tip" hidden></div>
+  <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit">Fit</button></div>
+  <div id="legend" hidden>
+    <b>Chance per km²</b>
+    <canvas id="ramp" width="200" height="10"></canvas>
+    <div id="rampLabels"></div>
+    <div><i class="key hatch"></i>searched, not cleared</div>
+    <div><i class="key next"></i>worth searching next</div>
+    <div><i class="key ring"></i>distance ring</div>
+    <div>No colour: farther than the last ring, no estimate there</div>
+  </div>
+  <div id="readout"></div>
+</div>
+</main>
+<div id="message" role="alert" hidden><span></span><button aria-label="Close">×</button></div>
+<input type="file" id="file" hidden>
+<script src="app.js"></script>
+</body>
+</html>

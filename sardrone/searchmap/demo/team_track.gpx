@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="invented demo data" xmlns="http://www.topografix.com/GPX/1/1">
+ <trk>
+  <name>Invented: team 2 track</name>
+  <trkseg>
+   <trkpt lat="45.0" lon="-140.0"/>
+   <trkpt lat="45.001386" lon="-139.998266"/>
+   <trkpt lat="45.002775" lon="-139.996541"/>
+   <trkpt lat="45.004886" lon="-139.996594"/>
+   <trkpt lat="45.005841" lon="-139.993797"/>
+   <trkpt lat="45.007912" lon="-139.993753"/>
+   <trkpt lat="45.009304" lon="-139.992035"/>
+   <trkpt lat="45.010549" lon="-139.989954"/>
+   <trkpt lat="45.012598" lon="-139.989854"/>
+   <trkpt lat="45.014394" lon="-139.990352"/>
+   <trkpt lat="45.016381" lon="-139.989421"/>
+   <trkpt lat="45.018023" lon="-139.991082"/>
+   <trkpt lat="45.019967" lon="-139.990469"/>
+   <trkpt lat="45.021759" lon="-139.991007"/>
+   <trkpt lat="45.023426" lon="-139.992482"/>
+   <trkpt lat="45.025065" lon="-139.994161"/>
+   <trkpt lat="45.026995" lon="-139.993659"/>
+   <trkpt lat="45.027862" lon="-139.99066"/>
+   <trkpt lat="45.029481" lon="-139.988646"/>
+   <trkpt lat="45.031583" lon="-139.987264"/>
+   <trkpt lat="45.033552" lon="-139.985708"/>
+   <trkpt lat="45.034428" lon="-139.982721"/>
+   <trkpt lat="45.035605" lon="-139.980128"/>
+   <trkpt lat="45.037984" lon="-139.979109"/>
+   <trkpt lat="45.038693" lon="-139.975903"/>
+  </trkseg>
+ </trk>
+</gpx>

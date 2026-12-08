@@ -1,0 +1,43 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Invented: team 1, both sides of the trail",
+    "kind": "searched"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -140.002537,
+       44.9991
+      ],
+      [
+       -139.980976,
+       45.0018
+      ],
+      [
+       -139.978439,
+       45.016197
+      ],
+      [
+       -139.996195,
+       45.017997
+      ],
+      [
+       -140.003805,
+       45.009898
+      ],
+      [
+       -140.002537,
+       44.9991
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
