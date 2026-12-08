@@ -2,6 +2,7 @@
 
     python -m sardrone.photoreview.larger untrained   # as downloaded: which of the two to train
     python -m sardrone.photoreview.larger export      # runs/exports/heridal-crops
+    python -m sardrone.photoreview.larger rate m      # the learning rate
     python -m sardrone.photoreview.larger train m     # v21
     python -m sardrone.photoreview.larger val         # choose among all
     python -m sardrone.photoreview.larger test NAME CUTOFF   # once
@@ -31,6 +32,13 @@ rules 2 to 4 of `real.py`, so that the test photos are still used for one new de
 ADDED on 8 December 2026, after rule 1's numbers were seen (people marked at 3 flags per photo: YOLO26s
 179 of 189, YOLO26m 180, v0 75) and before v21 was trained or any new detector was run on the test
 photos: YOLO26s and YOLO26m as downloaded are candidates in rule 2 too. Training may make them worse.
+
+CHANGED the same evening: the first v21 (YOLO26m, learning rate 0.001, 40 epochs) was stopped in epoch
+9, when its loss became NaN. It had been getting worse than the untrained model from the start: the
+training loss rose with the learning rate. Gradients on the Apple GPU and the CPU agree, so the rate
+was the suspect. Now `rate` trains YOLO26m for 3 epochs at each of RATES, and the one with the higher
+best mAP50 on the validation pieces is used for the new v21, 20 epochs. v21 was not scored on whole
+photos before this change, and no new detector was run on the test photos.
 """
 
 from __future__ import annotations
@@ -53,17 +61,20 @@ VERSION = "v21"
 ENLARGED = ("yolo26s", "yolo26m", VERSION, f"{VERSION}-tiles")
 TILE, SHOWN, OVERLAP = 1024, 1280, 208
 PIECE = 512
+RATES = (1e-4, 2e-5)
 PER_PERSON, EMPTY_PER_PIECE = 2, 3  # stones and bushes are what the detector confuses with people: show it many
 TARGET_FOUND, TARGET_RIGHT = 0.68, 0.59
 
 
 @dataclass
 class Config(TrainConfig):
-    epochs: int = 40
+    epochs: int = 20
     imgsz: int = 640
     batch: int = 8  # 16 of the m size may not fit in 32 GB; the library adds up batches to 64 either way
     optimizer: str = "AdamW"
-    lr0: float = 0.001
+    lr0: float = 0.0001
+    lrf: float = 0.01  # the last epoch's rate, as a share of lr0
+    warmup_epochs: float = 1.0
     warmup_bias_lr: float = 0.0  # what the library uses when it chooses AdamW itself
     flipud: float = 0.5
     close_mosaic: int = 5
@@ -218,7 +229,35 @@ def train(size: str, resume: bool) -> dict:
     from sardrone.batch import git_commit
     from sardrone.train import train as t
 
-    return t.train(EXPORT, VERSION, Config(), commit=git_commit(), resume=resume, base=str(PRETRAINED / f"yolo26{size}.pt"))
+    lr0 = json.loads((evaluate.CACHE / "larger_rate.json").read_text())["chosen"]
+    return t.train(EXPORT, VERSION, Config(lr0=lr0), commit=git_commit(), resume=resume, base=str(PRETRAINED / f"yolo26{size}.pt"))
+
+
+def rate(size: str, device: str) -> dict:
+    """Short trials at a constant learning rate, next to the untrained model on the same pieces."""
+    import csv
+    import os
+
+    from sardrone.batch import git_commit
+    from sardrone.train import train as t
+
+    os.environ.setdefault("YOLO_OFFLINE", "true")
+    from ultralytics import YOLO
+
+    base = str(PRETRAINED / f"yolo26{size}.pt")
+    before = YOLO(base).val(data=str(EXPORT / "dataset.yaml"), imgsz=640, batch=8, device=device, classes=[0], plots=False, verbose=False,
+                            project=str(t.DEFAULT_TRAIN_ROOT), name="v21_untrained", exist_ok=True)  # fmt: skip
+    out = {"untrained": round(float(before.box.map50), 4)}
+    print(out, flush=True)
+    for lr0 in RATES:
+        name = f"{VERSION}_rate_{lr0:g}"
+        t.train(EXPORT, name, Config(epochs=3, lr0=lr0, lrf=1.0, close_mosaic=0, device=device), commit=git_commit(), base=base)
+        with open(t.DEFAULT_TRAIN_ROOT / name / "results.csv", newline="") as f:
+            out[f"{lr0:g}"] = [float({k.strip(): v for k, v in row.items()}["metrics/mAP50(B)"]) for row in csv.DictReader(f)]
+        print(out, flush=True)
+    out["chosen"] = max(RATES, key=lambda lr0: max(out[f"{lr0:g}"]))
+    (evaluate.CACHE / "larger_rate.json").write_text(json.dumps(out))
+    return out
 
 
 def validate(device: str) -> None:
@@ -244,6 +283,7 @@ def main(argv=None) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("untrained", "export", "val"):
         commands.add_parser(name)
+    commands.add_parser("rate").add_argument("size", choices=("s", "m"))
     t = commands.add_parser("train")
     t.add_argument("size", choices=("s", "m"))
     t.add_argument("--resume", action="store_true")
@@ -253,6 +293,8 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     if args.command == "val":
         return validate(args.device)
+    if args.command == "rate":
+        return print(json.dumps(rate(args.size, args.device)))
     if args.command == "untrained":
         return print("to train: yolo26" + untrained(args.device))
     result = export() if args.command == "export" else train(args.size, args.resume) if args.command == "train" else test(args.name, args.cutoff, args.device)
