@@ -50,7 +50,7 @@ def main(argv=None) -> int:
         held = Review.hold(args.out)  # noqa: F841 - released when the program ends
         review = Review.load(args.out)
         if args.photos:
-            review.data["folder"] = str(args.photos.resolve())
+            review.use_folder(args.photos)
         if review.data["photos"] and not any(review.path(i).exists() for i in range(len(review.data["photos"]))):
             raise ValueError(f"the photos are no longer in {review.data['folder']}: connect the disk, or add --photos FOLDER")
         try:

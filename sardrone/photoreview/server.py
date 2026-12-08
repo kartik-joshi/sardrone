@@ -78,7 +78,7 @@ def make_server(review: Review, port: int = 8793) -> ThreadingHTTPServer:
                     raise ValueError("bad request size")
                 body = json.loads(self.rfile.read(length))
                 if self.path == "/decide":
-                    review.decide(body["flag"], body["status"])
+                    review.decide(body["flag"], body["status"], body.get("seen_as"))
                     return self._json({"ok": True})
                 if self.path == "/mark":
                     return self._json(review.mark(body["photo"], float(body["x"]), float(body["y"])))

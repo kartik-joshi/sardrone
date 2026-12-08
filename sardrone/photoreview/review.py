@@ -39,6 +39,8 @@ def camera_text(p: dict) -> str:
     height = "" if p["height_m"] is None else f", {p['height_m']:.0f} m above take-off"
     if p["tilt_deg"] <= -80:
         return f"Camera looked straight down{height}."
+    if p["tilt_deg"] > -5:
+        return f"Camera looked level or upwards{height}: the person can be far away."
     facing = "an unknown direction" if p["facing_deg"] is None else COMPASS[round(p["facing_deg"] / 45) % 8]
     return f"Camera looked towards {facing}, {-p['tilt_deg']:.0f} degrees below level{height}."
 
@@ -74,7 +76,7 @@ class Review:
                 if review.data[key] != value:
                     raise ValueError(f"this review was made with {key} {review.data[key]!r}, not {value!r}: use a new review folder")
             return review
-        out.mkdir(parents=True, exist_ok=True)
+        out.mkdir(parents=True, exist_ok=True, mode=0o700)
         return cls(out, {"version": VERSION, "id": uuid.uuid4().hex, "folder": str(folder), "detector": detector, "cutoff": cutoff,
                          "created": now(), "photos": [], "flags": [], "not_checked": [], "log": []})  # fmt: skip
 
@@ -91,7 +93,7 @@ class Review:
     @staticmethod
     def hold(out: Path):
         """Keep this while scanning or reviewing: two programs saving one review would undo each other's work."""
-        Path(out).mkdir(parents=True, exist_ok=True)
+        Path(out).mkdir(parents=True, exist_ok=True, mode=0o700)  # people and places: for this user only
         return filelock.hold(Path(out) / "in-use.lock", "this review is already open: stop the other program first (Ctrl-C in its window)")
 
     # ---- scanning ----
@@ -131,11 +133,14 @@ class Review:
 
     # ---- deciding ----
 
-    def decide(self, flag_id: int, status: str) -> None:
+    def decide(self, flag_id: int, status: str, seen_as: str | None = None) -> None:
+        """`seen_as`: the status on the reviewer's screen. If it changed since, in another tab, nothing is overwritten."""
         if status not in STATUSES:
             raise ValueError(f"unknown status {status!r}")
         with self.lock:
             flag = self._get("flags", flag_id)
+            if seen_as is not None and seen_as != flag["status"]:
+                raise ValueError("this flag was decided in another window. Reload this page")
             before = dict(flag)
             self.data["log"].append({"time": now(), "flag": flag_id, "from": flag["status"], "to": status})
             flag["status"], flag["decided"] = status, None if status == "unreviewed" else now()
@@ -185,6 +190,13 @@ class Review:
 
     def path(self, photo: int) -> Path:
         return Path(self.data["folder"]) / self._get("photos", photo)["photo"]
+
+    def use_folder(self, folder: Path) -> None:
+        """The photos were moved. Another flight with the same file names must not slip in."""
+        self.data["folder"] = str(Path(folder).resolve())
+        for i, p in enumerate(self.data["photos"]):
+            if not p["error"] and self.path(i).exists() and fingerprint(self.path(i)) != p["fingerprint"]:
+                raise ValueError(f"{p['photo']} in {folder} is not the photo that was scanned")
 
     def for_page(self) -> dict:
         with self.lock:

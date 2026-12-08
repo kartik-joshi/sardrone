@@ -22,10 +22,19 @@ python -m sardrone.photoreview scan ~/Photos/flight1 --out ~/Reviews/flight1
 python -m sardrone.photoreview open ~/Reviews/flight1
 ```
 
-Then open http://127.0.0.1:8793. Only that computer can reach the page. The photos are
-only read; crops, decisions and a log of changes go to the review folder. Scanning again
-adds new photos and keeps every decision. Put each memory card in its own sub-folder,
-because drones reuse file names. Stop the page before scanning again.
+The page opens at http://127.0.0.1:8793. Only that computer can reach it. The photos are
+only read; crops, decisions and a log of changes go to the review folder, which only your
+user account can open. Nothing is sent anywhere; the detector library's usage statistics are
+switched off.
+
+- **More photos:** stop the page (Ctrl-C) and run the same scan again. It adds new photos,
+  retries those that could not be read, and keeps every decision.
+- **Several memory cards:** give each its own sub-folder, because drones reuse file names. A
+  different photo under a known name is refused.
+- **Photos moved to another disk:** add `--photos FOLDER` to `open`.
+- **On another computer:** it also needs the published `yolo11n.pt` in `.cache/ultralytics/`.
+  So far it has only been run on a Mac. The code avoids what we know fails on Windows, but
+  nobody has tried it there.
 
 JPEG, PNG and TIFF photos are checked. Videos, raw and HEIC files are not, and the program
 lists them. Thermal images were never tested.
@@ -33,14 +42,17 @@ lists them. Thermal images were never tested.
 ## The page
 
 1. **Check flags**: a close-up and the whole photo. `P` person, `N` not a person, `U` unsure,
-   `Z` undo, `O` full photo.
+   `Z` undo, `O` full photo. When one photo has more than three flags, often the same stones,
+   you can check its close-ups side by side.
 2. **Look through photos**: every photo, with or without flags. Zoom in, mark a person the
    detector missed, tick the photo off.
-3. **Results**: the people marked, with the photo's time and position. Saved as GeoJSON for
-   map programs, or as a table (CSV) with every flag.
+3. **Results**: people and unsure spots with the photo's time and position, also as MGRS / USNG.
+   Saved as GeoJSON for map programs, or as a table (CSV) with every flag. "Also show not a
+   person" brings back a flag that was rejected by mistake.
 
 The position is where the **camera** was, not the person. With a tilted camera or a high
-flight the person can be far from it. Photos without a GPS position are left out of the map
+flight the person can be far from it. If the drone wrote them down (DJI does), the page also
+gives the camera's direction, tilt and height above take-off. Photos without a GPS position are left out of the map
 file, and the page says how many.
 
 ## What we measured
@@ -71,6 +83,8 @@ once, on the 101 test photos.
   rule, so these numbers cannot be compared with the README's.
 - Every test photo has people in it. Real searches are mostly empty photos, so the share of
   wrong flags will be higher there. We have not measured that.
+- One person reviews at a time. There are no accounts, so the log says when a flag was decided,
+  not by whom.
 - We did not measure whether a person with this page finds more, or is faster, than a person
   without it. That is the question that matters, and it needs a real team.
 

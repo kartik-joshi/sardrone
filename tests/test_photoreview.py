@@ -298,3 +298,22 @@ def test_an_empty_folder_is_an_error(tmp_path):
 def test_positions_are_also_given_as_grid_references(review):
     assert review.for_page()["photos"][0]["mgrs"].startswith("28T") and review.for_page()["photos"][1]["mgrs"] is None
     assert "28T" in review.csv() and review.csv().startswith("\ufeff")
+
+
+def test_a_second_tab_cannot_overwrite_a_decision(review, ask):
+    assert ask("POST", "/decide", {"flag": 0, "status": "confirmed", "seen_as": "unreviewed"})[0] == 200
+    status, body = ask("POST", "/decide", {"flag": 0, "status": "rejected", "seen_as": "unreviewed"})
+    assert status == 400 and b"another window" in body and review.data["flags"][0]["status"] == "confirmed"
+
+
+def test_moved_photos_are_found_but_another_flight_is_refused(tmp_path, review):
+    (tmp_path / "in").rename(tmp_path / "moved")
+    review.use_folder(tmp_path / "moved")
+    assert review.path(0).exists()
+    photo(tmp_path / "other" / "a.jpg", size=(810, 600))
+    with pytest.raises(ValueError, match="not the photo"):
+        review.use_folder(tmp_path / "other")
+
+
+def test_a_level_camera_is_said_to_be_one():
+    assert "far away" in camera_text({"tilt_deg": 3.0, "facing_deg": 10.0, "height_m": None})
