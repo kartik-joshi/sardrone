@@ -1,0 +1,190 @@
+"""Photo review: positions, scanning, decisions and the local server. The detector is a stand-in."""
+
+import http.client
+import json
+import threading
+
+import pytest
+from PIL import Image
+
+from sardrone.photoreview import evaluate
+from sardrone.photoreview.__main__ import main
+from sardrone.photoreview.photo import position, taken_at
+from sardrone.photoreview.review import Review
+from sardrone.photoreview.scan import crop_around, scan
+from sardrone.photoreview.server import make_server
+
+GPS = {1: "N", 2: (43.0, 30.0, 36.0), 3: "W", 4: (16.0, 15.0, 0.0)}
+
+
+def photo(path, gps=GPS, size=(800, 600), orientation=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    exif = Image.Exif()
+    if gps:
+        exif.get_ifd(0x8825).update(gps)
+    exif.get_ifd(0x8769)[36867] = "2026:05:04 10:11:12"
+    if orientation:
+        exif[0x0112] = orientation
+    Image.new("RGB", size, (90, 120, 80)).save(path, exif=exif)
+    return path
+
+
+def detect(image):
+    return [(100, 100, 120, 140), (790, 590, 800, 600), (5, 5, 9, 9)], [0.9, 0.6, 0.1]
+
+
+def run(tmp_path, **kw):
+    return scan(tmp_path / "in", tmp_path / "out", detect, cutoff=0.5, detector="fake", log=kw.pop("log", lambda *_: None), **kw)
+
+
+@pytest.fixture
+def review(tmp_path):
+    photo(tmp_path / "in" / "a.jpg")
+    photo(tmp_path / "in" / "b.jpg", gps=None)
+    return run(tmp_path)
+
+
+def exif_of(path):
+    with Image.open(path) as image:
+        return image.getexif()
+
+
+def test_position_and_time(tmp_path):
+    exif = exif_of(photo(tmp_path / "a.jpg"))
+    assert position(exif) == (43.51, -16.25)
+    assert taken_at(exif) == "2026-05-04T10:11:12"
+
+
+@pytest.mark.parametrize("change", [{1: ""}, {3: ""}, {2: (0.0, 0.0, 0.0), 4: (0.0, 0.0, 0.0)}, {2: (95.0, 0.0, 0.0)}])
+def test_a_doubtful_position_is_no_position(tmp_path, change):
+    assert position(exif_of(photo(tmp_path / "a.jpg", gps={**GPS, **change}))) is None
+
+
+@pytest.mark.parametrize("box", [(0, 0, 5, 5), (790, 590, 800, 600), (400, 300, 410, 320), (0, 0, 800, 600)])
+def test_crop_is_square_holds_the_box_and_stays_inside(box):
+    crop, (x, y, side) = crop_around(Image.new("RGB", (800, 600)), box)
+    assert crop.size == (side, side) and x >= 0 and y >= 0 and x + side <= 800 and y + side <= 600
+    assert box == (0, 0, 800, 600) or (x <= box[0] and y <= box[1] and box[2] <= x + side and box[3] <= y + side)
+
+
+def test_scan_flags_above_the_cutoff_and_leaves_the_photos_alone(tmp_path):
+    path = photo(tmp_path / "in" / "a.jpg")
+    before = path.read_bytes()
+    review = run(tmp_path)
+    assert [f["confidence"] for f in review.data["flags"]] == [0.9, 0.6]
+    assert path.read_bytes() == before and list((tmp_path / "in").iterdir()) == [path]
+    assert (tmp_path / "out" / "crops" / "1.jpg").exists() and (tmp_path / "out" / "thumbs" / "0.jpg").exists()
+
+
+def test_a_turned_photo_is_stored_upright(tmp_path):
+    photo(tmp_path / "in" / "a.jpg", orientation=6)
+    p = run(tmp_path).data["photos"][0]
+    assert (p["width"], p["height"]) == (600, 800)
+
+
+def test_files_that_were_not_checked_are_named(tmp_path):
+    photo(tmp_path / "in" / "b.jpg")
+    (tmp_path / "in" / "a.jpg").write_bytes(b"not a photo")
+    (tmp_path / "in" / "clip.MP4").write_bytes(b"x")
+    lines = []
+    review = run(tmp_path, log=lines.append)
+    assert review.data["photos"][0]["error"] and review.data["photos"][1]["error"] is None
+    assert review.data["not_checked"] == ["clip.MP4"]
+    assert "COULD NOT BE READ" in lines[0] and "NOT CHECKED: 1" in lines[-1]
+
+
+def test_scanning_again_adds_photos_and_keeps_decisions(tmp_path, review):
+    review.decide(0, "confirmed")
+    photo(tmp_path / "in" / "card2" / "a.jpg")
+    again = run(tmp_path)
+    assert [p["photo"] for p in again.data["photos"]] == ["a.jpg", "b.jpg", "card2/a.jpg"]
+    assert again.data["flags"][0]["status"] == "confirmed" and len(again.data["flags"]) == 6
+
+
+def test_a_replaced_photo_or_another_cutoff_is_refused(tmp_path, review):
+    with pytest.raises(ValueError, match="cutoff"):
+        scan(tmp_path / "in", tmp_path / "out", detect, cutoff=0.2, detector="fake")
+    photo(tmp_path / "in" / "a.jpg", size=(1600, 1200))
+    with pytest.raises(ValueError, match="changed since"):
+        run(tmp_path)
+
+
+def test_a_review_folder_among_the_photos_is_refused_before_anything_is_made(tmp_path, capsys):
+    photo(tmp_path / "in" / "a.jpg")
+    assert main(["scan", str(tmp_path / "in"), "--out", str(tmp_path / "in" / "out")]) == 1
+    assert "outside the photo folder" in capsys.readouterr().err and not (tmp_path / "in" / "out").exists()
+
+
+def test_one_review_is_never_open_twice(review):
+    held = Review.hold(review.out)
+    with pytest.raises(ValueError, match="another window"):
+        Review.hold(review.out)
+    held.close()
+    Review.hold(review.out).close()
+
+
+def test_exports(review):
+    review.decide(0, "confirmed")  # a.jpg, with a position
+    review.decide(1, "unsure")
+    review.decide(2, "confirmed")  # b.jpg, without one
+    features = review.geojson()["features"]
+    assert len(features) == 1 and features[0]["geometry"]["coordinates"] == [-16.25, 43.51]
+    assert {"photo": "a.jpg", "confidence": 0.9, "status": "confirmed", "time": "2026-05-04T10:11:12",
+            "position_kind": "camera"}.items() <= features[0]["properties"].items()  # fmt: skip
+    assert len(review.csv().splitlines()) == 5
+
+
+def test_a_decision_that_could_not_be_saved_is_taken_back(review, monkeypatch):
+    def full():
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(review, "save", full)
+    with pytest.raises(OSError):
+        review.decide(0, "rejected")
+    with pytest.raises(OSError):
+        review.mark(0, 50, 50)
+    assert review.data["flags"][0]["status"] == "unreviewed" and len(review.data["flags"]) == 4 and review.data["log"] == []
+
+
+@pytest.fixture
+def ask(review):
+    server = make_server(review, 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def call(method, path, body=None, **headers):
+        c = http.client.HTTPConnection("127.0.0.1", server.server_port)
+        headers = {k.replace("_", "-"): v for k, v in headers.items()}
+        if body is not None:
+            headers = {"Content-Type": "application/json", **headers}
+        c.request(method, path, None if body is None else json.dumps(body), headers)
+        r = c.getresponse()
+        return r.status, r.read()
+
+    yield call
+    server.shutdown()
+    server.server_close()
+
+
+def test_server_saves_decisions_and_marks(review, ask):
+    assert ask("POST", "/decide", {"flag": 0, "status": "confirmed"})[0] == 200
+    status, body = ask("POST", "/mark", {"photo": 1, "x": 300, "y": 200})
+    assert status == 200 and json.loads(body)["source"] == "person"
+    assert ask("POST", "/looked-through", {"photo": 1, "done": True})[0] == 200
+    saved = Review.load(review.out).data
+    assert saved["flags"][0]["status"] == "confirmed" and saved["flags"][4]["photo"] == 1 and saved["photos"][1]["looked_through"]
+    for path in ("/", "/review", "/crop/4", "/thumb/0", "/photo/0", "/confirmed.geojson", "/all-flags.csv"):
+        assert ask("GET", path)[0] == 200, path
+
+
+def test_server_refuses_other_sites_bad_input_and_other_files(ask):
+    assert ask("GET", "/review", Host="evil.example")[0] == 403
+    assert ask("POST", "/decide", {"flag": 0, "status": "confirmed"}, Content_Type="text/plain")[0] == 403
+    for body in ({"flag": 99, "status": "confirmed"}, {"flag": -1, "status": "confirmed"}, {"flag": 0, "status": "x"}, [], {}):
+        assert ask("POST", "/decide", body)[0] == 400, body
+    for path in ("/photo/-1", "/photo/99", "/photo/../../etc/passwd", "/crop/../review.json", "/nothing"):
+        assert ask("GET", path)[0] == 404, path
+
+
+def test_marks_needs_a_centre_near_the_other_box():
+    assert evaluate.marks((10, 10, 20, 20), (12, 12, 22, 22))
+    assert not evaluate.marks((10, 10, 20, 20), (100, 100, 110, 110))
