@@ -27,6 +27,10 @@ rules 2 to 4 of `real.py`, so that the test photos are still used for one new de
    reviewer, by a different matching rule. Read off the test photos at the cut-off that marks the
    most people with 59 % right, so slightly flattering; the result at the validation cut-off is
    reported next to it.
+
+ADDED on 8 December 2026, after rule 1's numbers were seen (people marked at 3 flags per photo: YOLO26s
+179 of 189, YOLO26m 180, v0 75) and before v21 was trained or any new detector was run on the test
+photos: YOLO26s and YOLO26m as downloaded are candidates in rule 2 too. Training may make them worse.
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ ROOT = real.ROOT
 EXPORT = ROOT / "runs" / "exports" / "heridal-crops"
 PRETRAINED = ROOT / "runs" / "pretrained"
 VERSION = "v21"
+ENLARGED = ("yolo26s", "yolo26m", VERSION, f"{VERSION}-tiles")
 TILE, SHOWN, OVERLAP = 1024, 1280, 208
 PIECE = 512
 PER_PERSON, EMPTY_PER_PIECE = 2, 3  # stones and bushes are what the detector confuses with people: show it many
@@ -220,7 +225,7 @@ def validate(device: str) -> None:
     stems = clean_val()
     for v in ("v0", *real.BASE):
         report(v, evaluate.predictions("clean-val", v, device, stems))
-    for name in (VERSION, f"{VERSION}-tiles"):
+    for name in ENLARGED:
         report(name, predictions("clean-val", name, device, stems))
 
 
@@ -229,7 +234,7 @@ def test(name: str, cutoff: float, device: str) -> dict:
     if earlier:
         raise RuntimeError(f"the test photos were already used for another detector: {earlier}")
     stems = evaluate.photos("test")
-    new = predictions("test", name, device, stems) if name.startswith(VERSION) else evaluate.predictions("test", name, device)
+    new = predictions("test", name, device, stems) if name in ENLARGED else evaluate.predictions("test", name, device)
     return real.compare(name, new, cutoff, evaluate.predictions("test", "v0", device)) | {"target": at_precision(new)}
 
 
@@ -243,7 +248,7 @@ def main(argv=None) -> None:
     t.add_argument("size", choices=("s", "m"))
     t.add_argument("--resume", action="store_true")
     e = commands.add_parser("test")
-    e.add_argument("name", choices=(*real.BASE, VERSION, f"{VERSION}-tiles"))
+    e.add_argument("name", choices=(*real.BASE, *ENLARGED))
     e.add_argument("cutoff", type=float, help="from the validation photos, at 3 flags per photo")
     args = parser.parse_args(argv)
     if args.command == "val":
