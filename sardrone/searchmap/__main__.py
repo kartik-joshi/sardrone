@@ -38,7 +38,7 @@ def main() -> None:
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Search map: {url}  (Ctrl-C to stop)", flush=True)
     if args.file:
-        print(f"Every change is saved to {args.file}", flush=True)
+        print(f"Every change is saved. To go on later: --file '{args.file}'", flush=True)
     else:
         print("Nothing is saved: use Save in the page before you stop this.", flush=True)
     if not args.no_browser:

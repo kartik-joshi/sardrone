@@ -341,7 +341,7 @@ def test_file_option_saves_every_change(tmp_path):
     assert docs.loads(path.read_text("utf-8")) == s.doc
     s.undo()
     assert docs.loads(path.read_text("utf-8")) == docs.new_doc()
-    assert {p.name for p in tmp_path.iterdir()} == {"search.json", "search.json.lock"}
+    assert {p.name for p in tmp_path.iterdir()} == {"search.json", ".search.json.lock"}
 
 
 def test_starting_anew_keeps_the_old_search_beside_the_file(tmp_path):

@@ -22,13 +22,22 @@ and NumPy (already a dependency). Stop it with Ctrl-C.
 
 | Option | Meaning |
 |---|---|
-| `--file search.json` | Keep the search in this file: opened if it exists, saved after every change. Without it, use **Save search file** before stopping. |
+| `--file search.json` | Keep the search in this file: opened if it exists, saved after every change. Without it, a new file is made in `Search maps` in your home folder. |
+| `--no-save` | Write no file. Everything is gone when the program stops, unless you use **Save search file**. |
 | `--port 9000` | Another port, if 8851 is taken. |
 | `--no-browser` | Do not open the page by itself. |
 
-With `--file`, starting a new search or opening another one first copies the
+Starting a new search or opening another one first copies the
 old one to `search.before-<time>.json` in the same folder. The file holds
-names, notes and places in plain text, so treat it as confidential.
+names, notes and places in plain text, so treat it as confidential; on a Mac or
+Linux only your user account can read it. A file can be open in one program at
+a time. So far the tool has only been run on a Mac.
+
+**Coordinates** can be typed as decimal degrees, degrees and minutes (and
+seconds), UTM, or MGRS / USNG, always WGS84. The page shows the same point in the
+other notations, so a typing error is easier to see. Text that could mean two places
+is refused. In UTM the letter after the zone is the MGRS band (`33T`), never N
+or S for north or south.
 
 ## A 5-minute demo
 
@@ -36,8 +45,7 @@ Everything in it is invented, and the "terrain" is placed in the open Pacific
 so that nobody takes it for a real place.
 
 1. **The point (30 s).** Press **invented demo area**, then **Click it on the
-   map**, and click the trailhead in the middle. Typing latitude and longitude
-   works too.
+   map**, and click the trailhead in the middle. Typing coordinates works too.
 2. **The person (1 min).** Choose *Hiker (72 cases)*. Read the source under
    the menu aloud: half of those hikers were found within 3.2 km, a quarter
    beyond 8.1 km. Point at **not on this map: 20 %**. Switch to *Child* to see
@@ -145,9 +153,9 @@ been tried.
 - **The edges are approximate.** The grid has 200 x 200 cells (100 m at 20 km),
   and the flat map is off by up to about 0.3 % of the distance at 60 degrees
   latitude. Latitudes above 80 degrees are refused.
-- **Photo flags:** importing a newer file updates and adds flags. A flag that
-  is missing from the newer file stays, so press **Remove all photo flags**
-  first if some were withdrawn.
+- **Photo flags:** a newer file from the same photo review replaces its earlier
+  flags. Flags from other programs are only updated and added, so press **Remove
+  all photo flags** first if some were withdrawn there.
 - **One search, one computer.** No accounts and no sharing between laptops.
 - **Background images** must have north up and straight latitude/longitude
   edges, which you type.
@@ -183,5 +191,7 @@ PYTHONPATH=. .venv/bin/python -m pytest tests/test_searchmap.py
 ```
 
 Photo flags are a GeoJSON FeatureCollection of Points with the properties
-`photo`, `confidence`, `status` ("confirmed", "rejected", "unreviewed"), `time`
-(ISO 8601 or null) and `position_kind` ("camera" or "ground").
+`photo`, `confidence`, `status` ("confirmed", "unsure", "rejected", "unreviewed"),
+`time` (ISO 8601 or null) and `position_kind` ("camera" or "ground"). Optional: the
+property `camera` (text on where the camera looked), and `review` beside `features`,
+an id that lets a newer file replace the earlier flags.

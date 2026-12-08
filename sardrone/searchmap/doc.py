@@ -301,7 +301,7 @@ class Session:
         self.path = path
         # Two programs on one file would undo each other's work. Held until the program ends.
         self.held = path and filelock.hold(
-            path.with_name(path.name + ".lock"), f"{path} is already open in another search map.")
+            path.with_name(f".{path.name}.lock"), f"{path} is already open in another search map.")
         self.doc = loads(path.read_text("utf-8")) if path and path.exists() else new_doc()
         self.undo_stack: list[dict] = []
         self.redo_stack: list[dict] = []
