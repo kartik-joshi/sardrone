@@ -7,7 +7,7 @@ import threading
 import pytest
 from PIL import Image
 
-from sardrone.photoreview import evaluate
+from sardrone.photoreview import evaluate, real
 from sardrone.photoreview.__main__ import main
 from sardrone.photoreview.photo import position, taken_at
 from sardrone.photoreview.review import Review
@@ -188,3 +188,30 @@ def test_server_refuses_other_sites_bad_input_and_other_files(ask):
 def test_marks_needs_a_centre_near_the_other_box():
     assert evaluate.marks((10, 10, 20, 20), (12, 12, 22, 22))
     assert not evaluate.marks((10, 10, 20, 20), (100, 100, 110, 110))
+
+
+def test_photos_of_a_test_flight_are_left_out():
+    here, day = (43.0, 17.0), "2018-01-07"
+    test = {"place": "GRO", "where": here, "day": day}
+    assert real.shares_flight({"place": "GOR", "where": (43.005, 17.0), "day": "2016-01-01"}, test)  # 560 m, another name
+    assert not real.shares_flight({"place": "GRO", "where": (43.05, 17.0), "day": day}, test)
+    assert real.shares_flight({"place": "X", "where": None, "day": day}, test)
+    assert not real.shares_flight({"place": "X", "where": None, "day": "2018-01-08"}, test)
+    assert real.shares_flight({"place": "GRO", "where": None, "day": None}, test)
+
+
+def test_labels_of_a_tile_are_cut_at_its_edge():
+    tile = (1000, 0, 2000, 1000)
+    assert real.labels_in(tile, [(1100, 100, 1200, 300)]) == [(0.15, 0.2, 0.1, 0.2)]
+    assert real.labels_in(tile, [(960, 0, 1060, 100)]) == [(0.03, 0.05, 0.06, 0.1)]  # 60 % inside
+    assert real.labels_in(tile, [(930, 0, 1030, 100), (0, 0, 50, 50)]) == []
+
+
+def test_comparison_gives_both_detectors_the_same_number_of_flags(monkeypatch):
+    person, away = (10, 10, 20, 20), (500, 500, 510, 510)
+    old = {"a_A_1": {"boxes": [person, away], "scores": [0.9, 0.5]}, "a_B_2": {"boxes": [away], "scores": [0.05]}}
+    new = {"a_A_1": {"boxes": [person], "scores": [0.3]}, "a_B_2": {"boxes": [person, away], "scores": [0.2, 0.1]}}
+    monkeypatch.setattr(evaluate, "predictions", lambda split, v, device: old if v == "v0" else new)
+    monkeypatch.setattr(evaluate, "truth", lambda stem: [person])
+    r = real.test("v19", 0.1, "cpu")
+    assert (r["flags"], r["cutoff_same_flags"], r["v0_marked"], r["marked"], r["gain"]) == (2, 0.2, 1, 2, 1)

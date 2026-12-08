@@ -70,8 +70,8 @@ def truth(stem: str) -> list[tuple]:
     return boxes
 
 
-def predictions(split: str, version: str, device: str) -> dict[str, dict]:
-    """Tiled boxes per photo, cached."""
+def predictions(split: str, version: str, device: str, stems: list[str] | None = None) -> dict[str, dict]:
+    """Tiled boxes per photo, cached. `stems`: the photos, if `split` is not one of HERIDAL's own lists."""
     from PIL import Image
 
     from sardrone.photoreview.scan import load_model, find_people
@@ -80,7 +80,7 @@ def predictions(split: str, version: str, device: str) -> dict[str, dict]:
     if path.exists():
         return json.loads(path.read_text())
     model, out, start = load_model(version), {}, time.perf_counter()
-    for stem in photos(split):
+    for stem in stems or photos(split):
         with Image.open(HERIDAL / "JPEGImages" / f"{stem}.jpg") as image:
             boxes, scores = find_people(model, image.convert("RGB"), device)
         out[stem] = {"boxes": boxes, "scores": scores}
