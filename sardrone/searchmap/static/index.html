@@ -27,10 +27,11 @@
   <section>
     <h2>1. Last known point</h2>
     <form id="startForm" class="row">
-      <label>Latitude <input name="lat" type="number" step="any" min="-80" max="80" required></label>
-      <label>Longitude <input name="lon" type="number" step="any" min="-180" max="180" required></label>
+      <label class="wide">Coordinates (WGS84) <input name="place" required autocomplete="off" placeholder="43.4107, 17.7271"></label>
       <button>Set</button>
     </form>
+    <p class="quiet">Decimal degrees, degrees and minutes, UTM, or MGRS / USNG.</p>
+    <p id="startPlace" class="place"></p>
     <button id="pickStart">Click it on the map</button>
   </section>
 
@@ -38,12 +39,13 @@
     <h2>2. Who is missing?</h2>
     <label>Category <select id="category"></select></label>
     <form id="customForm" hidden>
-      <p class="quiet">Straight-line distance from the last known point, in km.</p>
+      <p class="quiet">Straight-line distance from the last known point.</p>
       <div class="row">
         <label>25 % <input name="q0" type="number" step="any" min="0.05" required></label>
         <label>50 % <input name="q1" type="number" step="any" min="0.05" required></label>
         <label>75 % <input name="q2" type="number" step="any" min="0.05" required></label>
         <label>95 % <input name="q3" type="number" step="any" min="0.05" placeholder="optional"></label>
+        <label>Unit <select name="unit"><option value="1">km</option><option value="1.609344">miles</option></select></label>
       </div>
       <label>Where the numbers come from <input name="source" maxlength="300"></label>
       <button>Use these distances</button>
@@ -109,6 +111,7 @@
     <h2>5. Sightings, clues, photo flags</h2>
     <div class="row">
       <button id="addPin">Add a pin on the map</button>
+      <button id="typePin">Add a pin by coordinates</button>
       <button id="importFlags">Import photo flags</button>
       <button data-demo="photo_flags.geojson" class="demoOnly" hidden>Sample flags</button>
     </div>
@@ -116,6 +119,7 @@
       <h3 id="pinFormTitle">New pin</h3>
       <label>Kind <select name="kind"><option value="sighting">Sighting</option><option value="clue">Clue</option></select></label>
       <label>When <input name="time" type="datetime-local"></label>
+      <label>Coordinates <input name="place" required autocomplete="off"></label>
       <label>Note <input name="note" maxlength="1000"></label>
       <div class="row"><button class="primary">Save pin</button><button type="button" id="pinCancel">Cancel</button></div>
     </form>

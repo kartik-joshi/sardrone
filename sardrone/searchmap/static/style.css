@@ -68,3 +68,6 @@ ul.list { list-style: none; padding: 0; }
 #message button { background: none; color: #fff; border: 0; font-size: 18px; padding: 0 4px; }
 @media (max-width: 800px) { main { flex-direction: column-reverse; overflow-y: auto; } aside { width: 100%; overflow: visible; }
   #mapBox { flex: none; height: 60vh; } header { flex-wrap: wrap; } }
+
+.place { white-space: pre-line; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.row label.wide { flex: 1 1 180px; }

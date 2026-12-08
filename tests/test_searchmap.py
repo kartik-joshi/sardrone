@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from sardrone.searchmap import doc as docs
-from sardrone.searchmap import formats, prob, rings
+from sardrone.searchmap import coords, formats, prob, rings
 from sardrone.searchmap.formats import MapError
 from sardrone.searchmap.prob import Frame, Grid
 from sardrone.searchmap.server import make_server
@@ -295,7 +295,7 @@ def test_importing_the_same_flags_again_updates_their_status():
 
 def test_unreadable_flags_are_counted_not_guessed():
     no_position = flag() | {"geometry": None}
-    flags, skipped = formats.parse_flags(collection(
+    flags, skipped, _ = formats.parse_flags(collection(
         flag(), no_position, flag(status="maybe"), flag(kind="drone")))
     assert len(flags) == 1
     assert skipped == {"no position": 1, "unknown status": 1, "unknown position_kind": 1}
@@ -339,7 +339,7 @@ def test_file_option_saves_every_change(tmp_path):
     assert docs.loads(path.read_text("utf-8")) == s.doc
     s.undo()
     assert docs.loads(path.read_text("utf-8")) == docs.new_doc()
-    assert [p.name for p in tmp_path.iterdir()] == ["search.json"]
+    assert {p.name for p in tmp_path.iterdir()} == {"search.json", "search.json.lock"}
 
 
 def test_starting_anew_keeps_the_old_search_beside_the_file(tmp_path):
@@ -509,3 +509,71 @@ def test_page_asks_nothing_from_the_internet(ask):
 def test_page_says_prototype_and_never_cleared():
     page = (PACKAGE / "static" / "index.html").read_text("utf-8")
     assert "Prototype" in page and "never “cleared”" in page
+
+
+# ---- added in review ----------------------------------------------------------
+
+
+def from_review(*items, review="r1"):
+    return json.dumps({"type": "FeatureCollection", "review": review, "features": list(items)})
+
+
+def test_a_flag_taken_back_in_the_photo_review_leaves_the_map():
+    s = session()
+    s.apply({"op": "import_flags", "text": from_review(flag(), flag(status="unsure", photo="b.jpg"))})
+    s.apply({"op": "import_flags", "text": from_review(flag(photo="other.jpg"), review="r2")})
+    s.apply({"op": "import_flags", "text": from_review(flag())})
+    assert len(s.doc["flags"]) == 2 and docs.loads(docs.dumps(s.doc)) == s.doc
+    s.apply({"op": "import_flags", "text": from_review()})
+    assert [f["review"] for f in s.doc["flags"]] == ["r2"]
+
+
+def test_our_own_suggestions_never_come_back_as_searched_areas():
+    s = session()
+    add(s, box(0, 0, 500, 500))
+    shapes = formats.parse_shapes("x.geojson", json.dumps(s.export(True)))["shapes"]
+    assert len(shapes) == 1
+
+
+def test_one_file_is_never_open_twice(tmp_path):
+    first = docs.Session(tmp_path / "a.json")
+    with pytest.raises(ValueError, match="already open"):
+        docs.Session(tmp_path / "a.json")
+    first.held.close()
+    docs.Session(tmp_path / "a.json").held.close()
+
+
+def test_utm_and_mgrs_of_a_known_place():
+    zone, band, e, n = coords.to_utm(43.642567, -79.387139)  # CN Tower, the example on Wikipedia's UTM page
+    assert (zone, band, int(e), int(n)) == (17, "T", 630084, 4833438)
+    assert coords.to_mgrs(43.642567, -79.387139) == "17T PJ 30084 33438"
+
+
+@pytest.mark.parametrize("lat, lon", [(60.4, 5.3), (78.2, 15.6), (-33.86, 151.2), (0.001, 0.001), (-0.001, -0.001), (71.99, 179.999), (-79.9, -180)])
+def test_every_notation_leads_back_to_the_same_place(lat, lon):
+    for text in coords.describe(lat, lon).values():
+        a, b = coords.parse(text)
+        assert abs(a - lat) < 2e-5 and abs((b - lon + 180) % 360 - 180) * math.cos(math.radians(lat)) < 2e-5, text
+
+
+@pytest.mark.parametrize("text", ["43.4107, 17.7271", "43 24.642 N 17 43.626 E", "N43 24.642 E17 43.626", "43°24'38.52\"N, 17°43'37.56\"E"])
+def test_degrees_as_people_write_them(text):
+    assert coords.parse(text) == pytest.approx((43.4107, 17.7271), abs=1e-6)
+
+
+@pytest.mark.parametrize("text", ["", "hello", "43,5 17,2", "95 17", "17.7", "43 75 N 17 1 E", "55 S 334000 6250000", "33T YJ 208 1", "61T YJ 20877 10270",
+                                  "33T AA 20877 10270", "43 24.6 N 17 43.6 N", "43.5.1 N 17 E", None, 5])  # fmt: skip
+def test_a_position_that_is_unclear_is_refused(text):
+    with pytest.raises(formats.MapError):
+        coords.parse(text)
+
+
+def test_start_and_pins_can_be_typed_and_suggestions_can_be_read_out():
+    s = session()
+    s.apply({"op": "set_start", "place": "43 24.642 N 17 43.626 E"})
+    assert s.doc["start"] == {"lat": 43.4107, "lon": 17.7271}
+    s.apply({"op": "add_pin", "kind": "sighting", "place": "43.42, 17.73"})
+    s.apply({"op": "edit_pin", "id": s.doc["pins"][0]["id"], "changes": {"place": "43.43, 17.73"}})
+    state = s.state()
+    assert s.doc["pins"][0]["lat"] == 43.43 and "place" not in s.doc["pins"][0]
+    assert state["places"]["start"]["mgrs"].startswith("33T") and all("mgrs" in a["place"] for a in state["result"]["next"])

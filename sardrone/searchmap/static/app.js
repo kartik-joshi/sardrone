@@ -228,14 +228,15 @@ function pinMarks() {
     text: [p.kind === "sighting" ? "Sighting" : "Clue", when(p.time), p.note].filter(Boolean).join("\n"),
   }));
   for (const f of state.doc.flags) {
-    if (f.status !== "confirmed" && !$("showAllFlags").checked) continue;
+    const shown = f.status === "confirmed" || f.status === "unsure";
+    if (!shown && !$("showAllFlags").checked) continue;
     const camera = f.position_kind === "camera";
     marks.push({
-      at: [f.lon, f.lat], letter: "P", shape: camera ? "square" : "round", faint: f.status !== "confirmed",
+      at: [f.lon, f.lat], shape: camera ? "square" : "round", faint: !shown, letter: f.status === "unsure" ? "?" : "P",
       text: [`Photo flag: ${f.status}`,
         camera ? "The CAMERA was here. The person is somewhere in view of it, not at this point."
           : "Estimated position on the ground.",
-        f.photo, f.confidence === null ? "" : `Detector score ${f.confidence.toFixed(2)} (not a probability)`,
+        f.camera, f.photo, f.confidence === null ? "" : `Detector score ${f.confidence.toFixed(2)} (not a probability)`,
         when(f.time) || "Time unknown"].filter(Boolean).join("\n"),
     });
   }
@@ -318,7 +319,7 @@ function draw() {
     ctx.font = "bold 12px system-ui"; label("Last known point", u + 13, v - 8); ctx.font = "12px system-ui";
   }
   pinMarks().forEach(drawMark);
-  if (pinDraft) drawMark({ at: [pinDraft.lon, pinDraft.lat], letter: "?", shape: "round" });
+  if (pinDraft?.lat !== undefined) drawMark({ at: [pinDraft.lon, pinDraft.lat], letter: "?", shape: "round" });
 
   if (points.length) {
     const line = cursor ? [...points, toLonLat(fromScreen(cursor))] : points;
@@ -362,8 +363,9 @@ async function show(next) {
   $("undo").disabled = !state.can_undo; $("redo").disabled = !state.can_redo;
   $("begin").hidden = Boolean(doc.start || state.background_name !== null || doc.searches.length);
   for (const node of document.querySelectorAll(".demoOnly")) node.hidden = !doc.invented;
-  if (doc.start) { $("startForm").lat.value = doc.start.lat.toFixed(6); $("startForm").lon.value = doc.start.lon.toFixed(6); }
-  else $("startForm").reset();
+  const start = state.places.start;
+  if (start) $("startForm").place.value = start.degrees; else if (document.activeElement !== $("startForm").place) $("startForm").reset();
+  $("startPlace").textContent = start ? `${start.minutes}\n${start.mgrs}` : "";
   showRings(doc.rings);
   $("window").value = doc.window_km ?? "";
   $("block").value = doc.block_km2;
@@ -382,7 +384,8 @@ function showRings(rings) {
   $("category").value = id;
   $("customForm").hidden = id !== "custom";
   if (id === "custom") {
-    rings.km.forEach((v, i) => { $("customForm")[`q${i}`].value = v; });
+    $("customForm").unit.value = "1";
+    [0, 1, 2, 3].forEach((i) => { $("customForm")[`q${i}`].value = rings.km[i] ?? ""; });
     $("customForm").source.value = rings.source_note;
   }
   const info = $("ringInfo");
@@ -430,6 +433,7 @@ function showNext(r) {
     el("div", { className: "quiet" },
       `${a.distance_m < a.side_m / 2 ? "Around" : `${km(a.distance_m)} ${compass(a)} of`} the last known point. `
       + (a.detection < 0.005 ? "Not searched yet." : `Already searched: detection ${percent(a.detection)} so far.`)),
+    el("div", { className: "place" }, `Middle: ${a.place.degrees}\n${a.place.mgrs}`),
     linkButton("Show", () => {
       Object.assign(view, { x: a.x0 + a.side_m / 2, y: a.y0 + a.side_m / 2, mpp: a.side_m * 6 / canvas.clientHeight }); draw();
     })));
@@ -447,10 +451,11 @@ function compass(a) {
 function showPins(doc) {
   $("pins").replaceChildren(...doc.pins.map((p) => el("li", {},
     el("b", {}, p.kind === "sighting" ? "Sighting (S)" : "Clue (C)"), ` ${when(p.time)}`, el("div", {}, p.note),
+    el("div", { className: "place" }, `${state.places.pins[p.id].degrees}\n${state.places.pins[p.id].mgrs}`),
     linkButton("Edit", () => openPin({ ...p })), linkButton("Delete", () => change("delete_pin", { id: p.id })))));
   const count = (key, value) => doc.flags.filter((f) => f[key] === value).length;
   $("flagBox").hidden = !doc.flags.length;
-  $("flagInfo").textContent = `Photo flags (P): ${count("status", "confirmed")} confirmed, ${count("status", "rejected")} rejected, `
+  $("flagInfo").textContent = `Photo flags: ${count("status", "confirmed")} confirmed (P), ${count("status", "unsure")} unsure (?), ${count("status", "rejected")} rejected, `
     + `${count("status", "unreviewed")} unreviewed. Square: where the camera was, not the person. Round: estimated position on the ground.`;
 }
 
@@ -641,18 +646,19 @@ async function importFlags(text) {
 function openPin(pin) {
   pinDraft = pin;
   const f = $("pinForm");
-  $("pinFormTitle").textContent = pin.id ? "Edit pin" : `New pin at ${pin.lat.toFixed(5)}, ${pin.lon.toFixed(5)}`;
+  $("pinFormTitle").textContent = pin.id ? "Edit pin" : "New pin";
+  f.place.value = pin.lat === undefined ? "" : `${pin.lat.toFixed(6)}, ${pin.lon.toFixed(6)}`;
   f.kind.value = pin.kind; f.time.value = pin.time; f.note.value = pin.note;
-  f.hidden = false; f.scrollIntoView({ block: "nearest" }); f.note.focus();
+  f.hidden = false; f.scrollIntoView({ block: "nearest" }); (pin.lat === undefined ? f.place : f.note).focus();
   draw();
 }
 function closePin() { pinDraft = null; $("pinForm").hidden = true; draw(); }
 $("pinCancel").onclick = closePin;
 $("pinForm").onsubmit = async (e) => {
   e.preventDefault();
-  const f = e.target, values = { kind: f.kind.value, time: f.time.value, note: f.note.value };
+  const f = e.target, values = { place: f.place.value, kind: f.kind.value, time: f.time.value, note: f.note.value };
   const done = pinDraft.id ? await change("edit_pin", { id: pinDraft.id, changes: values })
-    : await change("add_pin", { lat: pinDraft.lat, lon: pinDraft.lon, ...values });
+    : await change("add_pin", values);
   if (done) closePin();
 };
 
@@ -673,9 +679,9 @@ for (const step of ["undo", "redo"]) {
   $(step).onclick = async () => { dropDrafts(); const answer = await ask(`api/${step}`, {}); if (answer) { say(""); show(answer); } };
 }
 $("title").onchange = (e) => change("set_title", { title: e.target.value });
-$("startForm").onsubmit = (e) => { e.preventDefault(); change("set_start", { lat: Number(e.target.lat.value), lon: Number(e.target.lon.value) }); };
+$("startForm").onsubmit = (e) => { e.preventDefault(); change("set_start", { place: e.target.place.value }); };
 $("pickStart").onclick = () => {
-  if (!background && !state.doc.start) say("There is no map background yet, so check the coordinates at the bottom right, or type them.");
+  if (!background && !state.doc.start) say("There is no map background yet, so check the coordinates at the bottom, or type them.");
   setMode("start");
 };
 $("category").onchange = (e) => {
@@ -684,7 +690,7 @@ $("category").onchange = (e) => {
 };
 $("customForm").onsubmit = (e) => {
   e.preventDefault();
-  const values = [0, 1, 2, 3].map((i) => e.target[`q${i}`].value).filter(Boolean).map(Number);
+  const values = [0, 1, 2, 3].map((i) => e.target[`q${i}`].value).filter(Boolean).map((v) => Number((v * e.target.unit.value).toFixed(3)));
   change("set_rings", { category: "custom", km: values, source_note: e.target.source.value });
 };
 $("window").onchange = (e) => change("set_view", { window_km: e.target.value ? Number(e.target.value) : null });
@@ -693,6 +699,7 @@ function startDrawing(kind) { closeSearch(); setMode(kind); }
 $("drawArea").onclick = () => startDrawing("area");
 $("drawTrack").onclick = () => startDrawing("track");
 $("addPin").onclick = () => { closePin(); setMode("pin"); };
+$("typePin").onclick = () => { setMode(null); openPin({ kind: "sighting", time: "", note: "" }); };
 $("importSearch").onclick = () => pickFile(".geojson,.json,.gpx", async (f) => importShapes(f.name, await f.text()));
 $("importFlags").onclick = () => pickFile(".geojson,.json", async (f) => importFlags(await f.text()));
 for (const button of document.querySelectorAll("[data-demo]")) {

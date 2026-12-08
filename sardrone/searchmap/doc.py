@@ -15,7 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from sardrone.searchmap import formats, prob
+from sardrone import filelock
+from sardrone.searchmap import coords, formats, prob
 from sardrone.searchmap.formats import MapError, number, text
 from sardrone.searchmap.rings import CATEGORIES, SOURCES
 
@@ -68,10 +69,18 @@ def make_search(data: dict, search_id: int) -> dict:
             "pod": number(data.get("pod"), 0.01, 0.99, "The probability of detection (0.01 = 1 %)")}
 
 
+def place(data: dict) -> list[float]:
+    """[longitude, latitude] from typed coordinates (`place`) or from a click (`lat`, `lon`)."""
+    if data.get("place") is not None:
+        lat, lon = coords.parse(data["place"])
+        return [lon, lat]
+    return formats.position([data.get("lon"), data.get("lat")])
+
+
 def make_pin(data: dict, pin_id: int) -> dict:
     if data.get("kind") not in PIN_KINDS:
         raise MapError("A pin is a sighting or a clue.")
-    lon, lat = formats.position([data.get("lon"), data.get("lat")])
+    lon, lat = place(data)
     return {"id": pin_id, "kind": data["kind"], "lon": lon, "lat": lat,
             "note": text(data.get("note"), 1000), "time": text(data.get("time"), 40)}
 
@@ -108,7 +117,7 @@ def _flag_keys(flags):
     """One photo can hold several flags at one spot, so equal ones are numbered."""
     seen: dict[tuple, int] = {}
     for f in flags:
-        key = tuple(f[k] for k in ("photo", "lon", "lat", "time", "confidence", "position_kind"))
+        key = tuple(f[k] for k in ("photo", "lon", "lat", "time", "confidence", "position_kind", "review"))
         seen[key] = seen.get(key, 0) + 1
         yield (*key, seen[key])
 
@@ -128,7 +137,7 @@ def apply(doc: dict, op: dict) -> dict:
         new[key] = items
 
     if name == "set_start":
-        lon, lat = formats.position([op.get("lon"), op.get("lat")])
+        lon, lat = place(op)
         new["start"] = {"lat": lat, "lon": lon}
     elif name == "set_rings":
         new["rings"] = make_rings(op)
@@ -159,8 +168,10 @@ def apply(doc: dict, op: dict) -> dict:
     elif name == "delete_pin":
         replace("pins", None)
     elif name == "import_flags":
-        fresh, _ = formats.parse_flags(str(op.get("text", "")))
-        merged = dict(zip(_flag_keys(doc["flags"]), doc["flags"], strict=True))
+        fresh, _, review = formats.parse_flags(str(op.get("text", "")))
+        # The photo review sends its full list each time, so what it took back goes away here.
+        kept = [f for f in doc["flags"] if not review or f["review"] != review]
+        merged = dict(zip(_flag_keys(kept), kept, strict=True))
         merged.update(zip(_flag_keys(fresh), fresh, strict=True))  # a re-import updates status
         new["flags"] = list(merged.values())
     elif name == "clear_flags":
@@ -274,6 +285,9 @@ def compute(doc: dict):
         "entries": entries,
         "next": prob.next_areas(grid, cells, prior, missed, doc["block_km2"]),
     }
+    for a in result["next"]:  # the middle, so that it can be read out to a team
+        lon, lat = frame.to_lonlat(a["x0"] + a["side_m"] / 2, a["y0"] + a["side_m"] / 2)
+        a["place"] = coords.describe(lat, lon)
     return result, frame, grid, cells, prior
 
 
@@ -282,6 +296,9 @@ class Session:
 
     def __init__(self, path: Path | None = None):
         self.path = path
+        # Two programs on one file would undo each other's work. Held until the program ends.
+        self.held = path and filelock.hold(
+            path.with_name(path.name + ".lock"), f"{path} is already open in another search map.")
         self.doc = loads(path.read_text("utf-8")) if path and path.exists() else new_doc()
         self.undo_stack: list[dict] = []
         self.redo_stack: list[dict] = []
@@ -331,6 +348,8 @@ class Session:
         out = {"doc": doc, "result": None, "background_rev": self.background_rev,
                "background_name": background and background["name"],
                "can_undo": bool(self.undo_stack), "can_redo": bool(self.redo_stack),
+               "places": {"start": doc["start"] and coords.describe(**doc["start"]),
+                          "pins": {p["id"]: coords.describe(p["lat"], p["lon"]) for p in doc["pins"]}},
                "unsaved": self.saved is not self.doc, "file": self.path and str(self.path)}
         if computed:
             result, _, _, cells, prior = computed

@@ -11,8 +11,14 @@ import xml.etree.ElementTree as ET
 from sardrone.searchmap.rings import SHARES
 
 MAX_POINTS = 200_000
-FLAG_STATUS = ("confirmed", "rejected", "unreviewed")
+FLAG_STATUS = ("confirmed", "unsure", "rejected", "unreviewed")
 FLAG_POSITION = ("camera", "ground")
+
+
+# What our own export holds besides searched areas. Read back as searches, a suggestion
+# would count as searched and lower the chance where nobody has been.
+NOT_SEARCHED = ("last_known_point", "distance_ring", "suggested_area", "chance_block", "sighting",
+                "clue", "photo_flag")
 
 
 class MapError(ValueError):
@@ -122,6 +128,9 @@ def parse_shapes(name: str, content: str) -> dict:
         found, skipped = [], 0
         for feature in features(parse_json(content)):
             p = properties(feature)
+            if p.get("kind") in NOT_SEARCHED:
+                skipped += 1
+                continue
             try:
                 geometry = search_geometry(feature.get("geometry"))
             except MapError:
@@ -189,22 +198,25 @@ def photo_flag(feature: dict) -> dict:
     return {
         "lon": lon, "lat": lat, "photo": text(p.get("photo"), 500), "confidence": confidence,
         "status": p["status"], "time": text(p.get("time"), 40) or None,
-        "position_kind": p["position_kind"],
+        "position_kind": p["position_kind"], "camera": text(p.get("camera"), 200),
+        "review": text(p.get("review"), 64),
     }
 
 
-def parse_flags(content: str) -> tuple[list[dict], dict[str, int]]:
-    """(flags, {reason: how many were skipped})."""
+def parse_flags(content: str) -> tuple[list[dict], dict[str, int], str]:
+    """(flags, {reason: how many were skipped}, the review they come from or "")."""
     flags, skipped = [], {}
-    for feature in features(parse_json(content)):
+    data = parse_json(content)
+    review = text(data.get("review"), 64) if isinstance(data, dict) else ""
+    for feature in features(data):
         try:
-            flags.append(photo_flag(feature))
+            flags.append(photo_flag(feature) | {"review": review})
         except MapError as error:
             skipped[str(error)] = skipped.get(str(error), 0) + 1
-    if not flags:
+    if not flags and (skipped or not review):  # a review may have taken back its last flag
         why = "; ".join(f"{n} with {reason}" for reason, n in skipped.items())
         raise MapError("No photo flag could be read from this file" + (f": {why}." if why else "."))
-    return flags, skipped
+    return flags, skipped, review
 
 
 def background_geojson(content: str) -> dict:
@@ -266,7 +278,7 @@ def export_geojson(doc: dict, result: dict, frame, grid, cells) -> dict:
         add("Polygon", box(a["x0"], a["y0"], a["x0"] + a["side_m"], a["y0"] + a["side_m"]),
             "suggested_area", f"Suggestion {i}",
             f"{a['chance']:.1%} chance in {a['km2']:.2f} km2 ({a['per_km2']:.1%} per km2). Chance "
-            "per area only: terrain, access and hazards are not considered.",
+            f"per area only: terrain, access and hazards are not considered. Middle: {a['place']['mgrs']}.",
             stroke="#f47230", chance=a["chance"], chance_per_km2=a["per_km2"])
     for p in doc["pins"]:
         add("Point", [p["lon"], p["lat"]], p["kind"], p["kind"].capitalize(), p["note"],

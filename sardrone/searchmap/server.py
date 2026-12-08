@@ -69,6 +69,9 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
                 return self.send(400, {"error": str(error)})
             except OSError as error:
                 return self.send(500, {"error": f"The file could not be written: {error}"})
+            except Exception as error:  # the page must hear about it; nothing was changed
+                return self.send(500, {"error": f"That did not work ({type(error).__name__}). "
+                                                "Nothing was changed."})
             return self.send(200, *reply)
 
         def do_GET(self):  # noqa: N802 (name set by the standard library)
@@ -119,7 +122,7 @@ def make_server(session: Session, port: int = 0) -> ThreadingHTTPServer:
                 if self.path == "/api/op":
                     session.apply(data)
                     if data.get("op") == "import_flags":
-                        flags, skipped = formats.parse_flags(data["text"])
+                        flags, skipped, _ = formats.parse_flags(data["text"])
                         extra = {"imported": len(flags), "skipped": skipped}
                 elif self.path == "/api/undo":
                     session.undo()
