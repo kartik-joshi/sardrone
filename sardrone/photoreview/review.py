@@ -3,19 +3,44 @@
 from __future__ import annotations
 
 import csv
-import fcntl
+import hashlib
 import io
 import json
 import os
 import threading
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sardrone import filelock
+
+VERSION = 2
 STATUSES = ("unreviewed", "confirmed", "rejected", "unsure")
+COMPASS = ("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest")
 
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def fingerprint(path: Path) -> str:
+    """Tells two photos with the same name apart. Both ends of the file are enough: the start holds time and place."""
+    size, part = Path(path).stat().st_size, 65536
+    with open(path, "rb") as f:
+        start = f.read(part)
+        f.seek(max(0, size - part))
+        return hashlib.sha256(str(size).encode() + start + f.read(part)).hexdigest()[:16]
+
+
+def camera_text(p: dict) -> str:
+    """Where the camera looked, if the drone wrote it down: which way to go from the point."""
+    if p["tilt_deg"] is None:
+        return "Camera direction unknown."
+    height = "" if p["height_m"] is None else f", {p['height_m']:.0f} m above take-off"
+    if p["tilt_deg"] <= -80:
+        return f"Camera looked straight down{height}."
+    facing = "an unknown direction" if p["facing_deg"] is None else COMPASS[round(p["facing_deg"] / 45) % 8]
+    return f"Camera looked towards {facing}, {-p['tilt_deg']:.0f} degrees below level{height}."
 
 
 class Review:
@@ -26,7 +51,14 @@ class Review:
 
     @classmethod
     def load(cls, out: Path) -> Review:
-        return cls(out, json.loads((Path(out) / "review.json").read_text()))
+        try:
+            data = json.loads((Path(out) / "review.json").read_text(encoding="utf-8"))
+            version, _ = data["version"], (data["photos"], data["flags"], data["folder"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"the review file in {out} is damaged") from None
+        if version != VERSION:
+            raise ValueError(f"the review in {out} was made by another version of this program: scan into a new folder")
+        return cls(out, data)
 
     @classmethod
     def open_or_new(cls, out: Path, folder: Path, detector: str, cutoff: float) -> Review:
@@ -38,14 +70,14 @@ class Review:
                     raise ValueError(f"this review was made with {key} {review.data[key]!r}, not {value!r}: use a new review folder")
             return review
         out.mkdir(parents=True, exist_ok=True)
-        return cls(out, {"version": 1, "folder": str(folder), "detector": detector, "cutoff": cutoff, "created": now(),
-                         "photos": [], "flags": [], "not_checked": [], "log": []})  # fmt: skip
+        return cls(out, {"version": VERSION, "id": uuid.uuid4().hex, "folder": str(folder), "detector": detector, "cutoff": cutoff,
+                         "created": now(), "photos": [], "flags": [], "not_checked": [], "log": []})  # fmt: skip
 
     def save(self) -> None:
         """Written to a second file first: a crash or a full disk never leaves half a review."""
         with self.lock:
             part = self.out / "review.json.part"
-            with open(part, "w") as f:
+            with open(part, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, indent=1)
                 f.flush()
                 os.fsync(f.fileno())
@@ -55,38 +87,36 @@ class Review:
     def hold(out: Path):
         """Keep this while scanning or reviewing: two programs saving one review would undo each other's work."""
         Path(out).mkdir(parents=True, exist_ok=True)
-        handle = open(Path(out) / "in-use.lock", "w")
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            handle.close()
-            raise ValueError("this review is open in another window: close it first") from None
-        return handle
+        return filelock.hold(Path(out) / "in-use.lock", "this review is already open: stop the other program first (Ctrl-C in its window)")
 
     # ---- scanning ----
 
     def name(self, path: Path) -> str:
         return Path(path).resolve().relative_to(self.data["folder"]).as_posix()
 
-    def knows(self, path: Path) -> bool:
-        """Scanned before, and still the same file. Drones reuse names such as DJI_0001.JPG."""
-        name, size = self.name(path), Path(path).stat().st_size
-        for p in self.data["photos"]:
-            if p["photo"] == name:
-                if p["size_bytes"] != size:
-                    raise ValueError(f"{name} changed since it was scanned: put each memory card in its own sub-folder")
-                return True
-        return False
+    def to_scan(self, paths) -> list[tuple[Path, int | None]]:
+        """(photo, None) for new ones; (photo, its number) for those that could not be checked last time."""
+        known, out = {p["photo"]: i for i, p in enumerate(self.data["photos"])}, []
+        for path in paths:
+            index = known.get(self.name(path))
+            if index is None or self.data["photos"][index]["error"]:
+                out.append((path, index))
+            elif self.data["photos"][index]["fingerprint"] != fingerprint(path):  # drones reuse names such as DJI_0001.JPG
+                raise ValueError(f"{self.name(path)} is not the photo scanned before: put each memory card in its own sub-folder")
+        return out
 
-    def add_photo(self, path: Path, entry: dict, flags, thumb=None) -> None:
-        index = len(self.data["photos"])
+    def add_photo(self, path: Path, entry: dict, flags, thumb=None, index: int | None = None) -> None:
+        if index is None:
+            index = len(self.data["photos"])
         if thumb is not None:
             (self.out / "thumbs").mkdir(exist_ok=True)
             thumb.save(self.out / "thumbs" / f"{index}.jpg", quality=80)
-        self.data["photos"].append({"photo": self.name(path), **entry, "looked_through": False})
-        for box, score, crop, where in flags:
-            flag = self._new_flag(index, box, round(float(score), 4), "detector", where)
-            crop.save(self.out / "crops" / f"{flag['id']}.jpg", quality=90)
+        first = len(self.data["flags"])
+        for k, (_, _, crop, _) in enumerate(flags):
+            crop.save(self.out / "crops" / f"{first + k}.jpg", quality=90)
+        self.data["photos"][index : index + 1] = [{"photo": self.name(path), **entry, "looked_through": False}]
+        for box, score, _, where in flags:
+            self._new_flag(index, box, round(float(score), 4), "detector", where)
 
     def _new_flag(self, photo: int, box, confidence, source: str, where) -> dict:
         flag = {"id": len(self.data["flags"]), "photo": photo, "box": [round(float(v), 1) for v in box], "crop": list(where),
@@ -135,8 +165,13 @@ class Review:
 
     def looked_through(self, photo: int, done: bool) -> None:
         with self.lock:
-            self._get("photos", photo)["looked_through"] = bool(done)
-            self.save()
+            entry = self._get("photos", photo)
+            before, entry["looked_through"] = entry["looked_through"], bool(done)
+            try:
+                self.save()
+            except OSError:
+                entry["looked_through"] = before
+                raise
 
     def _get(self, kind: str, index: int) -> dict:
         if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(self.data[kind]):
@@ -146,28 +181,42 @@ class Review:
     def path(self, photo: int) -> Path:
         return Path(self.data["folder"]) / self._get("photos", photo)["photo"]
 
+    def for_page(self) -> dict:
+        with self.lock:
+            photos = [{**p, "camera": camera_text(p)} for p in self.data["photos"]]
+            return {**{k: v for k, v in self.data.items() if k != "log"}, "photos": photos}
+
     # ---- results ----
 
-    def geojson(self, statuses=("confirmed",)) -> dict:
-        """Flags with a position. The place is where the CAMERA was, not the person."""
-        features = []
-        for f in self.data["flags"]:
-            p = self.data["photos"][f["photo"]]
-            if f["status"] in statuses and p["latitude"] is not None:
+    def geojson(self, statuses=("confirmed", "unsure")) -> dict:
+        """Flags with a position. The place is where the CAMERA was, not the person, and every point says so.
+
+        `review` lets the search map replace this review's earlier flags, so one that was taken back goes away."""
+        titles, features = {"confirmed": "Person in photo", "unsure": "Possible person in photo"}, []
+        with self.lock:
+            for f in self.data["flags"]:
+                p = self.data["photos"][f["photo"]]
+                if f["status"] not in statuses or p["latitude"] is None:
+                    continue
                 features.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [p["longitude"], p["latitude"]]},
-                                 "properties": {"photo": p["photo"], "confidence": f["confidence"], "status": f["status"],
+                                 "properties": {"title": f"{titles.get(f['status'], f['status'])} (CAMERA position)",
+                                                "description": f"The camera was here, not the person. {camera_text(p)} "
+                                                               f"Photo {p['photo']}, {p['time'] or 'time unknown'}.",
+                                                "photo": p["photo"], "confidence": f["confidence"], "status": f["status"],
                                                 "time": p["time"], "position_kind": "camera", "source": f["source"],
-                                                "flag": f["id"]}})  # fmt: skip
-        return {"type": "FeatureCollection", "features": features}
+                                                "camera": camera_text(p), "flag": f["id"]}})  # fmt: skip
+            return {"type": "FeatureCollection", "review": self.data["id"], "features": features}
 
     def csv(self) -> str:
         """Every flag, also those without a position."""
         out = io.StringIO()
         w = csv.writer(out)
         w.writerow(["flag", "photo", "status", "flagged_by", "confidence", "photo_time", "camera_latitude", "camera_longitude",
-                    "x0", "y0", "x1", "y1", "decided_utc"])  # fmt: skip
-        for f in self.data["flags"]:
-            p = self.data["photos"][f["photo"]]
-            name = "'" + p["photo"] if p["photo"][:1] in "=+-@" else p["photo"]  # a spreadsheet must not run a file name
-            w.writerow([f["id"], name, f["status"], f["source"], f["confidence"], p["time"], p["latitude"], p["longitude"], *f["box"], f["decided"]])
-        return out.getvalue()
+                    "camera_height_above_takeoff_m", "camera_facing_deg", "camera_tilt_deg", "x0", "y0", "x1", "y1", "decided_utc"])  # fmt: skip
+        with self.lock:
+            for f in self.data["flags"]:
+                p = self.data["photos"][f["photo"]]
+                name = "'" + p["photo"] if p["photo"][:1] in "=+-@" else p["photo"]  # a spreadsheet must not run a file name
+                w.writerow([f["id"], name, f["status"], f["source"], f["confidence"], p["time"], p["latitude"], p["longitude"],
+                            p["height_m"], p["facing_deg"], p["tilt_deg"], *f["box"], f["decided"]])  # fmt: skip
+        return "﻿" + out.getvalue()  # the mark that makes Excel read accents correctly

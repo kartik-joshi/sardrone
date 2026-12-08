@@ -7,10 +7,11 @@ Scanning again adds new photos (the next memory card) and keeps every decision a
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
-from sardrone.photoreview.photo import find_others, find_photos, position, taken_at
-from sardrone.photoreview.review import Review
+from sardrone.photoreview.photo import camera_angles, find_others, find_photos, position, taken_at
+from sardrone.photoreview.review import Review, fingerprint
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION, CUTOFF = "v0", 0.1241  # chosen on HERIDAL val by the rule in sardrone.photoreview.evaluate
@@ -18,11 +19,14 @@ CROP_PX = 320  # side of the square shown to the reviewer, in photo pixels (larg
 
 
 def load_model(version_or_weights: str):
+    os.environ.setdefault("YOLO_OFFLINE", "true")  # otherwise the library sends usage statistics when it can
     from ultralytics import YOLO
 
     run = ROOT / "runs" / "train" / version_or_weights / "run.json"
     if run.exists():
         return YOLO(json.loads(run.read_text())["weights"])
+    if version_or_weights == "v0":  # the published YOLO11n as it is: on another computer only this file is needed
+        version_or_weights = str(ROOT / ".cache" / "ultralytics" / "yolo11n.pt")
     if not Path(version_or_weights).exists():
         raise FileNotFoundError(f"no trained detector {version_or_weights!r}: neither {run} nor a weights file")
     return YOLO(version_or_weights)
@@ -64,30 +68,45 @@ def scan(folder: Path, out: Path, detect, *, cutoff: float, detector: str, log=p
     from PIL import Image, ImageOps
 
     folder, out = check_folders(folder, out)
+    photos = find_photos(folder)
+    if not photos:
+        raise ValueError(f"no JPEG, PNG or TIFF photos in {folder}")
     review = Review.open_or_new(out, folder, detector, cutoff)
     (out / "crops").mkdir(parents=True, exist_ok=True)
-    todo = [p for p in find_photos(folder) if not review.knows(p)]
+    todo = review.to_scan(photos)
     review.data["not_checked"] = [review.name(p) for p in find_others(folder)]
     review.save()
-    for count, path in enumerate(todo, 1):
-        entry = {"size_bytes": path.stat().st_size, "width": None, "height": None, "time": None, "latitude": None,
-                 "longitude": None, "error": None}  # fmt: skip
+    for count, (path, index) in enumerate(todo, 1):
+        entry = {"fingerprint": None, "width": None, "height": None, "time": None, "latitude": None, "longitude": None,
+                 "height_m": None, "facing_deg": None, "tilt_deg": None, "error": None}  # fmt: skip
         flags, thumb = [], None
         try:
+            entry["fingerprint"] = fingerprint(path)
             with Image.open(path) as opened:
-                exif = opened.getexif()
-                entry["time"], where = taken_at(exif), position(exif)
-                entry["latitude"], entry["longitude"] = where or (None, None)
-                image = ImageOps.exif_transpose(opened).convert("RGB")  # upright, as a browser shows it
+                try:
+                    exif = opened.getexif()
+                    entry["time"], where = taken_at(exif), position(exif)
+                    entry["latitude"], entry["longitude"] = where or (None, None)
+                    entry |= camera_angles(path)
+                except Exception as error:  # damaged notes in a good picture: look at the picture anyway
+                    log(f"{path.name}: time or place could not be read ({error})")
+                    opened.info.pop("exif", None)
+                    opened.info.pop("xmp", None)
+                    image = opened.convert("RGB")
+                else:
+                    image = ImageOps.exif_transpose(opened).convert("RGB")  # upright, as a browser shows it
             entry["width"], entry["height"] = image.size
             thumb = ImageOps.contain(image, (480, 480))
             boxes, scores = detect(image)
             flags = [(b, s, *crop_around(image, b)) for b, s in zip(boxes, scores) if s >= cutoff]
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:  # broken or cut-off files
+        except Exception as error:  # whatever is wrong with one photo, the others still get checked; a new scan tries it again
             entry["error"] = str(error)[:200] or type(error).__name__
-        review.add_photo(path, entry, flags, thumb)
+        review.add_photo(path, entry, flags, thumb, index)
         review.save()
-        log(f"{count}/{len(todo)} {path.name}: " + (f"COULD NOT BE READ ({entry['error']})" if entry["error"] else f"{len(flags)} to check"))
+        log(f"{count}/{len(todo)} {path.name}: " + (f"COULD NOT BE CHECKED ({entry['error']})" if entry["error"] else f"{len(flags)} to check"))
+    failed = sum(p["error"] is not None for p in review.data["photos"])
+    if failed:
+        log(f"NOT CHECKED: {failed} photos could not be read. Scan again to retry them")
     if review.data["not_checked"]:
         log(f"NOT CHECKED: {len(review.data['not_checked'])} videos, raw or HEIC files")
     return review

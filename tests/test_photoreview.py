@@ -9,8 +9,8 @@ from PIL import Image
 
 from sardrone.photoreview import evaluate, real
 from sardrone.photoreview.__main__ import main
-from sardrone.photoreview.photo import position, taken_at
-from sardrone.photoreview.review import Review
+from sardrone.photoreview.photo import camera_angles, position, taken_at
+from sardrone.photoreview.review import Review, camera_text
 from sardrone.photoreview.scan import crop_around, scan
 from sardrone.photoreview.server import make_server
 
@@ -90,7 +90,7 @@ def test_files_that_were_not_checked_are_named(tmp_path):
     review = run(tmp_path, log=lines.append)
     assert review.data["photos"][0]["error"] and review.data["photos"][1]["error"] is None
     assert review.data["not_checked"] == ["clip.MP4"]
-    assert "COULD NOT BE READ" in lines[0] and "NOT CHECKED: 1" in lines[-1]
+    assert "COULD NOT BE CHECKED" in lines[0] and "NOT CHECKED: 1" in lines[-1]
 
 
 def test_scanning_again_adds_photos_and_keeps_decisions(tmp_path, review):
@@ -105,7 +105,7 @@ def test_a_replaced_photo_or_another_cutoff_is_refused(tmp_path, review):
     with pytest.raises(ValueError, match="cutoff"):
         scan(tmp_path / "in", tmp_path / "out", detect, cutoff=0.2, detector="fake")
     photo(tmp_path / "in" / "a.jpg", size=(1600, 1200))
-    with pytest.raises(ValueError, match="changed since"):
+    with pytest.raises(ValueError, match="not the photo scanned before"):
         run(tmp_path)
 
 
@@ -117,7 +117,7 @@ def test_a_review_folder_among_the_photos_is_refused_before_anything_is_made(tmp
 
 def test_one_review_is_never_open_twice(review):
     held = Review.hold(review.out)
-    with pytest.raises(ValueError, match="another window"):
+    with pytest.raises(ValueError, match="already open"):
         Review.hold(review.out)
     held.close()
     Review.hold(review.out).close()
@@ -128,7 +128,8 @@ def test_exports(review):
     review.decide(1, "unsure")
     review.decide(2, "confirmed")  # b.jpg, without one
     features = review.geojson()["features"]
-    assert len(features) == 1 and features[0]["geometry"]["coordinates"] == [-16.25, 43.51]
+    assert [f["properties"]["status"] for f in features] == ["confirmed", "unsure"] and "CAMERA" in features[0]["properties"]["title"]
+    assert features[0]["geometry"]["coordinates"] == [-16.25, 43.51]
     assert {"photo": "a.jpg", "confidence": 0.9, "status": "confirmed", "time": "2026-05-04T10:11:12",
             "position_kind": "camera"}.items() <= features[0]["properties"].items()  # fmt: skip
     assert len(review.csv().splitlines()) == 5
@@ -172,7 +173,7 @@ def test_server_saves_decisions_and_marks(review, ask):
     assert ask("POST", "/looked-through", {"photo": 1, "done": True})[0] == 200
     saved = Review.load(review.out).data
     assert saved["flags"][0]["status"] == "confirmed" and saved["flags"][4]["photo"] == 1 and saved["photos"][1]["looked_through"]
-    for path in ("/", "/review", "/crop/4", "/thumb/0", "/photo/0", "/confirmed.geojson", "/all-flags.csv"):
+    for path in ("/", "/review", "/crop/4", "/thumb/0", "/photo/0", "/people.geojson", "/all-flags.csv"):
         assert ask("GET", path)[0] == 200, path
 
 
@@ -215,3 +216,80 @@ def test_comparison_gives_both_detectors_the_same_number_of_flags(monkeypatch):
     monkeypatch.setattr(evaluate, "truth", lambda stem: [person])
     r = real.test("v19", 0.1, "cpu")
     assert (r["flags"], r["cutoff_same_flags"], r["v0_marked"], r["marked"], r["gain"]) == (2, 0.2, 1, 2, 1)
+
+
+def test_a_photo_that_failed_is_tried_again(tmp_path, review):
+    broken = tmp_path / "in" / "a0.jpg"
+    broken.write_bytes((tmp_path / "in" / "a.jpg").read_bytes()[:900])  # still being copied from the card
+    assert run(tmp_path).data["photos"][2]["error"]
+    photo(broken)
+    again = run(tmp_path).data
+    assert len(again["photos"]) == 3 and again["photos"][2]["error"] is None and [f["photo"] for f in again["flags"][4:]] == [2, 2]
+
+
+def test_one_failure_of_the_detector_does_not_stop_the_scan(tmp_path):
+    photo(tmp_path / "in" / "a.jpg"), photo(tmp_path / "in" / "b.jpg")
+    calls = []
+
+    def sometimes(image):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("out of memory")
+        return detect(image)
+
+    data = scan(tmp_path / "in", tmp_path / "out", sometimes, cutoff=0.5, detector="fake", log=lambda *_: None).data
+    assert data["photos"][0]["error"] == "out of memory" and len(data["flags"]) == 2
+
+
+def test_damaged_notes_do_not_hide_the_picture(tmp_path, monkeypatch):
+    from sardrone.photoreview import scan as module
+
+    def broken(exif):
+        raise KeyError("bad tag")
+
+    photo(tmp_path / "in" / "a.jpg")
+    monkeypatch.setattr(module, "position", broken)
+    data = run(tmp_path).data
+    assert data["photos"][0]["error"] is None and data["photos"][0]["latitude"] is None and len(data["flags"]) == 2
+
+
+def test_same_name_and_size_but_another_photo_is_noticed(tmp_path, review):
+    path = tmp_path / "in" / "a.jpg"
+    content = bytearray(path.read_bytes())
+    content[-10] ^= 1
+    path.write_bytes(content)
+    with pytest.raises(ValueError, match="not the photo scanned before"):
+        run(tmp_path)
+
+
+def test_camera_direction_comes_from_the_drone(tmp_path):
+    path = tmp_path / "a.jpg"
+    path.write_bytes(b'x drone-dji:RelativeAltitude="+52.70" drone-dji:GimbalYawDegree="-81.90" drone-dji:GimbalPitchDegree="-49.60"')
+    angles = camera_angles(path)
+    assert angles == {"height_m": 52.7, "facing_deg": pytest.approx(278.1), "tilt_deg": -49.6}
+    assert camera_text(angles) == "Camera looked towards west, 50 degrees below level, 53 m above take-off."
+    path.write_bytes(b"nothing")
+    assert camera_text(camera_angles(path)) == "Camera direction unknown."
+
+
+def test_a_damaged_or_older_review_is_refused(review):
+    file = review.out / "review.json"
+    file.write_text(file.read_text().replace('"version": 2', '"version": 1'))
+    with pytest.raises(ValueError, match="another version"):
+        Review.load(review.out)
+    file.write_text(file.read_text()[:100])
+    with pytest.raises(ValueError, match="damaged"):
+        Review.load(review.out)
+
+
+def test_open_says_when_the_photos_are_gone(tmp_path, review, capsys):
+    (tmp_path / "in").rename(tmp_path / "moved")
+    assert main(["open", str(review.out), "--no-browser"]) == 1
+    assert "--photos" in capsys.readouterr().err
+
+
+def test_an_empty_folder_is_an_error(tmp_path):
+    (tmp_path / "in").mkdir()
+    with pytest.raises(ValueError, match="no JPEG"):
+        run(tmp_path)
+    assert not (tmp_path / "out").exists()

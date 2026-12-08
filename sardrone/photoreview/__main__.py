@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import webbrowser
 from pathlib import Path
 
 
@@ -23,6 +24,8 @@ def main(argv=None) -> int:
     o = commands.add_parser("open", help="review the results in the browser")
     o.add_argument("out", type=Path)
     o.add_argument("--port", type=int, default=8793)
+    o.add_argument("--photos", type=Path, help="where the photos are now, if the folder has moved since the scan")
+    o.add_argument("--no-browser", action="store_true", help="do not open the page")
     args = parser.parse_args(argv)
     from sardrone.photoreview.review import Review
 
@@ -45,11 +48,24 @@ def main(argv=None) -> int:
         if not (args.out / "review.json").exists():
             raise ValueError(f"no review in {args.out}: scan a folder first")
         held = Review.hold(args.out)  # noqa: F841 - released when the program ends
-        server = make_server(Review.load(args.out), args.port)
+        review = Review.load(args.out)
+        if args.photos:
+            review.data["folder"] = str(args.photos.resolve())
+        if review.data["photos"] and not any(review.path(i).exists() for i in range(len(review.data["photos"]))):
+            raise ValueError(f"the photos are no longer in {review.data['folder']}: connect the disk, or add --photos FOLDER")
+        try:
+            server = make_server(review, args.port)
+        except OSError:
+            raise ValueError(f"port {args.port} is taken: add --port {args.port + 1}") from None
+    except KeyboardInterrupt:
+        print("\nStopped. What was scanned is saved; the same command goes on from there.")
+        return 130
     except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    print(f"Open http://127.0.0.1:{args.port} (Ctrl-C stops it; decisions are saved as you go)", flush=True)
+    print(f"Photo review: http://127.0.0.1:{args.port} (Ctrl-C stops it; decisions are saved as you go)", flush=True)
+    if not args.no_browser:
+        webbrowser.open(f"http://127.0.0.1:{args.port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

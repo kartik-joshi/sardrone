@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -43,6 +45,21 @@ def position(exif) -> tuple[float, float] | None:
     if lat is None or lon is None or not (abs(lat) <= 90 and abs(lon) <= 180) or (abs(lat) < 1e-6 and abs(lon) < 1e-6):
         return None
     return round(lat, 7), round(lon, 7)
+
+
+def camera_angles(path: Path) -> dict:
+    """What DJI drones add to a photo: height above take-off, where the camera faced and how far it tilted down."""
+    with open(path, "rb") as f:
+        head = f.read(262_144)
+    out = {}
+    for key, name, low, high in (("height_m", b"RelativeAltitude", -1000, 10_000), ("facing_deg", b"GimbalYawDegree", -360, 360),
+                                 ("tilt_deg", b"GimbalPitchDegree", -180, 180)):  # fmt: skip
+        found = re.search(rb"drone-dji:" + name + rb"(?:=\"|>)\s*([+-]?\d+(?:\.\d+)?)", head)
+        value = float(found.group(1)) if found else math.nan
+        out[key] = value if low <= value <= high else None
+    if out["facing_deg"] is not None:
+        out["facing_deg"] %= 360
+    return out
 
 
 def taken_at(exif) -> str | None:

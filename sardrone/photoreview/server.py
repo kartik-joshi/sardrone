@@ -45,10 +45,9 @@ def make_server(review: Review, port: int = 8793) -> ThreadingHTTPServer:
             kind, _, rest = self.path.split("?")[0].lstrip("/").partition("/")
             try:
                 if kind == "" and not rest:
-                    return self._send(PAGE.read_text(), "text/html; charset=utf-8")
+                    return self._send(PAGE.read_text(encoding="utf-8"), "text/html; charset=utf-8")
                 if kind == "review":
-                    with review.lock:
-                        return self._json({k: v for k, v in review.data.items() if k != "log"})
+                    return self._json(review.for_page())
                 if kind in ("crop", "thumb"):
                     return self._send((review.out / f"{kind}s" / f"{int(rest)}.jpg").read_bytes(), "image/jpeg")
                 if kind == "photo":
@@ -61,14 +60,10 @@ def make_server(review: Review, port: int = 8793) -> ThreadingHTTPServer:
                             ImageOps.exif_transpose(opened).convert("RGB").save(buffer, "JPEG", quality=92)
                         return self._send(buffer.getvalue(), "image/jpeg")
                     return self._send(path.read_bytes(), "image/png" if path.suffix.lower() == ".png" else "image/jpeg")
-                if kind == "confirmed.geojson":
-                    with review.lock:
-                        found = review.geojson()
-                    return self._send(json.dumps(found, indent=1), "application/geo+json", download="confirmed.geojson")
+                if kind == "people.geojson":
+                    return self._send(json.dumps(review.geojson(), indent=1), "application/geo+json", download="people.geojson")
                 if kind == "all-flags.csv":
-                    with review.lock:
-                        table = review.csv()
-                    return self._send(table, "text/csv; charset=utf-8", download="all-flags.csv")
+                    return self._send(review.csv(), "text/csv; charset=utf-8", download="all-flags.csv")
             except (ValueError, OSError):
                 pass
             self._json({"error": "not found"}, 404)
