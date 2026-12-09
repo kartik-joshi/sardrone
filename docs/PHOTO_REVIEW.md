@@ -6,7 +6,7 @@ person decides about each one. It never controls a drone and needs no internet o
 installed.
 
 **This is a prototype to collect advice on, not a tool to search with.** In our test it
-marked 37 % of the people. "Nothing flagged" never means "nobody is there", so every
+marked 81 % of the people, so about 1 in 5 were missed. "Nothing flagged" never means "nobody is there", so every
 photo still has to be looked through by a person.
 
 ## Start it
@@ -32,8 +32,8 @@ switched off.
 - **Several memory cards:** give each its own sub-folder, because drones reuse file names. A
   different photo under a known name is refused.
 - **Photos moved to another disk:** add `--photos FOLDER` to `open`.
-- **On another computer:** it also needs the published `yolo11n.pt` in `.cache/ultralytics/`.
-  So far it has only been run on a Mac. The code avoids what we know fails on Windows, but
+- **On another computer:** it also needs our trained detector, `runs/train/v21/weights/best.pt`
+  (44 MB, not published; copy it to the same place). So far it has only been run on a Mac. The code avoids what we know fails on Windows, but
   nobody has tried it there.
 
 JPEG, PNG and TIFF photos are checked. Videos, raw and HEIC files are not, and the program
@@ -57,11 +57,36 @@ file, and the page says how many.
 
 ## What we measured
 
-HERIDAL: real drone photos (4000 x 3000) of people in wild terrain. No detector here was
-trained on them. The rule was written before the numbers
-([evaluate.py](../sardrone/photoreview/evaluate.py)): on the 155 validation photos, take the
-detector that marks the most people at 3 flags per photo, then use its cut-off unchanged,
-once, on the 101 test photos.
+HERIDAL: real drone photos (4000 x 3000) of people in wild terrain. The detector, v21, is the
+published YOLO26m trained on 666 of these photos and shown each photo enlarged 1.25 times. The
+rules were written before the numbers ([larger.py](../sardrone/photoreview/larger.py)): HERIDAL's
+own lists share flights between training and test, so we left out 658 photos to keep them apart;
+on 222 validation photos, take the detector that marks the most people at 3 flags per photo,
+then use its cut-off unchanged, once, on the 101 test photos.
+
+| Validation, 189 people, 3 flags per photo | People marked |
+|---|---|
+| **v21**, YOLO26m trained by us | **181 (96 %)** |
+| YOLO26m as published, not trained by us | 180 (95 %) |
+| v20 and v19, YOLO11n trained by us | 128 and 114 |
+| v0, YOLO11n as published (the earlier demo detector) | 75 (40 %) |
+
+| Test, v21 at cut-off 0.1613 | |
+|---|---|
+| People marked | 274 of 337: 81 % (95 % interval 76 to 86 %) |
+| Flags to check | 476 in 101 photos, 202 of them wrong |
+| Photos without any flag | 6, with 10 people in them |
+| With v0's number of flags (215) | 187 people marked instead of v0's 126 |
+| Time | about 5 s per photo on an Apple laptop's GPU |
+
+Our aim was 68 % of people marked with at least 59 % of flags right, roughly an average human
+reviewer in the AIR paper (arXiv 2111.09406) by a stricter rule. v21 marks 81 % with 60 % right
+at a slightly higher cut-off (0.184). Some places stay hard: 5 of 22 people marked at BRA, 6 of
+20 at BRS.
+
+### The earlier detector, v0
+
+On HERIDAL's own 155 validation photos:
 
 | Validation, 275 people | 1 flag per photo | 3 flags | 10 flags |
 |---|---|---|---|
@@ -78,7 +103,7 @@ once, on the 101 test photos.
 | Photos without any flag | 34, with 99 people in them |
 | Time | 0.55 s per photo on an Apple laptop's GPU |
 
-- None of the detectors we trained beat the one we started from on this rule.
+- The training adds little: most of the gain is the larger detector and the enlarged view.
 - A flag counts when it lies on or close to the person. That is looser than the scorecard's
   rule, so these numbers cannot be compared with the README's.
 - Every test photo has people in it. Real searches are mostly empty photos, so the share of
@@ -90,7 +115,7 @@ once, on the 101 test photos.
 
 ## A five-minute demo
 
-1. Say what it is: a prototype, it misses most people, and you want to know what would help.
+1. Say what it is: a prototype, it misses about 1 in 5 people, and you want to know what would help.
 2. Show the scan of a small folder, then the page. Decide five flags with the keys.
 3. Open "Look through photos". Open a photo without flags and find someone the detector
    missed. Mark them. This shows the limit better than any number.
@@ -98,7 +123,8 @@ once, on the 101 test photos.
 5. Ask: How do you look through photos today? How many per flight? Which map program? What
    would make you trust or drop this? Could you share photos from a training exercise?
 
-Bring HERIDAL photos, not photos of a real incident. If a team tries its own photos, they
+Bring HERIDAL test photos (`awk 'NR%4==1'` of `ImageSets/Main/test.txt` makes 26), not photos
+the detector was trained on, and not photos of a real incident. If a team tries its own photos, they
 stay on the laptop.
 
 ## What teams can already use
@@ -111,5 +137,5 @@ we have not compared ours with any of them. Ask a team which they use.
 ## Credits and licences
 
 HERIDAL photos: copy by Pasi Pyrrö, [Zenodo 5662351](https://zenodo.org/records/5662351),
-CC BY 3.0; name it when showing them. The detector is Ultralytics YOLO, AGPL-3.0. Check both
+CC BY 3.0; name it when showing them. The detector is Ultralytics YOLO26, AGPL-3.0, and so is v21, trained from it. Check both
 before any commercial use.

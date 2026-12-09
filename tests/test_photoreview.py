@@ -344,3 +344,16 @@ def test_most_people_at_a_share_of_right_flags(monkeypatch):
     got = larger.at_precision(pred, 0.6)
     assert (got["cutoff"], got["marked"], got["flags"], got["people"]) == (0.7, 2, 3, 3)
     assert larger.at_precision({"a": {"boxes": [far], "scores": [0.9]}})["marked"] == 0
+
+
+@pytest.mark.parametrize("args, detector, enlarged", [([], "v21", True), (["--detector", "v0", "--cutoff", "0.1241"], "v0", False)])
+def test_the_scan_looks_the_way_its_detector_was_tested(tmp_path, monkeypatch, args, detector, enlarged):
+    from sardrone.photoreview import scan as module
+
+    seen = []
+    monkeypatch.setattr(module, "load_model", lambda name: seen.append(name) or "model")
+    monkeypatch.setattr(module, "find_people", lambda model, image, device, view: seen.append(view) or detect(image))
+    photo(tmp_path / "in" / "a.jpg")
+    assert main(["scan", str(tmp_path / "in"), "--out", str(tmp_path / "out"), "--device", "cpu", *args]) == 0
+    data = json.loads((tmp_path / "out" / "review.json").read_text())
+    assert seen == [detector, enlarged] and data["detector"] == detector

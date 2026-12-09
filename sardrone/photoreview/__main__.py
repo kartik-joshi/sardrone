@@ -31,7 +31,7 @@ def main(argv=None) -> int:
 
     try:
         if args.command == "scan":
-            from sardrone.photoreview.scan import CUTOFF, VERSION, best_device, check_folders, find_people, load_model, scan
+            from sardrone.photoreview.scan import CUTOFF, ENLARGED, VERSION, best_device, check_folders, find_people, load_model, scan
 
             if args.detector and args.cutoff is None:
                 parser.error("--detector needs its own --cutoff: scores of two detectors cannot be compared")
@@ -39,7 +39,8 @@ def main(argv=None) -> int:
             check_folders(args.folder, args.out)
             held = Review.hold(args.out)  # noqa: F841 - released when the program ends
             model, device = load_model(detector), args.device or best_device()
-            review = scan(args.folder, args.out, lambda image: find_people(model, image, device),
+            enlarged = detector in ENLARGED or Path(detector).name.startswith("yolo26")
+            review = scan(args.folder, args.out, lambda image: find_people(model, image, device, enlarged),
                           cutoff=CUTOFF if args.cutoff is None else args.cutoff, detector=detector)  # fmt: skip
             print(f"{len(review.data['photos'])} photos, {len(review.data['flags'])} flags. Next: python -m sardrone.photoreview open '{args.out}'")
             return 0
