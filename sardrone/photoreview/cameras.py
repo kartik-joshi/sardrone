@@ -23,6 +23,16 @@ the enlarged view (v0 was scored on both sets earlier, by mAP with other cut-off
 5. Caveats fixed now: both sets have people in almost every photo, so they say nothing about wrong
    flags on empty ground. Frames of one flight or one video are alike, so the intervals are too
    narrow. Thermal photos are left out: the detectors only learned colour.
+
+RESULT, 9 December 2026 (people marked at the HERIDAL cut-off; share of flags right; 95 % interval):
+
+    WiSARD, 1,022 people   v21 741 (73 %, 69-76), 77 % right   YOLO26m 816 (80 %, 76-83), 77 % right   v0 495 (48 %), 82 % right
+    SARD, 6,532 people     v21 4,024 (62 %, 60-63), 79 % right YOLO26m 5,202 (80 %, 78-81), 83 % right v0 3,610 (55 %), 90 % right
+
+At 59 % of flags right: WiSARD v21 89 %, YOLO26m 87 %, v0 60 %; SARD v21 70 %, YOLO26m 85 %, v0 70 %.
+ADDED after these numbers, not in the rules: with v21's number of flags, YOLO26m marks 54 more people
+on WiSARD (interval 5 to 102) and 738 more on SARD (648 to 826, too narrow, see 5). Training on
+HERIDAL helped on HERIDAL and cost on other cameras.
 """
 
 from __future__ import annotations
