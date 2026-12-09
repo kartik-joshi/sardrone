@@ -364,5 +364,5 @@ def test_wisard_labels_become_pixel_boxes(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cameras, "WISARD", tmp_path)
     (tmp_path / "a.txt").write_text("0 0.5 0.25 0.1 0.2\n\n")
-    assert cameras.truth("wisard", "a") == pytest.approx([(1728, 324, 2112, 756)])
+    assert [pytest.approx(b) for b in cameras.truth("wisard", "a")] == [(1728, 324, 2112, 756)]
     assert cameras.truth("wisard", "no_label") == []
