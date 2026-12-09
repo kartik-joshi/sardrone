@@ -44,6 +44,12 @@ The second trial (2e-5) was cut off after its first epoch by a crash of the Mac'
 another program. It was not repeated: that epoch's mAP50, 0.719, was already above the best of the
 three at 1e-4, 0.624 (untrained: 0.696), so the rule above gives 2e-5 whatever the other epochs had
 been. v21 is resumed from its last finished epoch if the same happens to it.
+
+RESULT, 9 December 2026. Validation (189 people, 3 flags per photo): v21 181, YOLO26m 180, v21-tiles
+180, YOLO26s 179, v20 128, v19 114, v0 75. v21 was run once on the test photos (337 people) at its
+validation cut-off 0.1613: 274 marked (81 %, 95 % interval 76 to 86 %) with 476 flags, 58 % right.
+Rule 5 reading: 272 marked (81 %) at cut-off 0.184 with 456 flags, 60 % right, so the target is met;
+the stretch goal of 85 % is not. With v0's 215 flags: 187 marked against v0's 126, gain 61 (26 to 99).
 """
 
 from __future__ import annotations
