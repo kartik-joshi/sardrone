@@ -5,8 +5,8 @@ photos on a laptop and shows the spots that may be a person, most likely first. 
 person decides about each one. It never controls a drone and needs no internet once
 installed.
 
-**This is a prototype to collect advice on, not a tool to search with.** In our test it
-marked 81 % of the people, so about 1 in 5 were missed. "Nothing flagged" never means "nobody is there", so every
+**This is a prototype to collect advice on, not a tool to search with.** On photos from
+two drones it was not chosen with, it marked 80 % of the people, so about 1 in 5 were missed. "Nothing flagged" never means "nobody is there", so every
 photo still has to be looked through by a person.
 
 ## Start it
@@ -32,8 +32,8 @@ switched off.
 - **Several memory cards:** give each its own sub-folder, because drones reuse file names. A
   different photo under a known name is refused.
 - **Photos moved to another disk:** add `--photos FOLDER` to `open`.
-- **On another computer:** it also needs our trained detector, `runs/train/v21/weights/best.pt`
-  (44 MB, not published; copy it to the same place). So far it has only been run on a Mac. The code avoids what we know fails on Windows, but
+- **On another computer:** it also needs the published `yolo26m.pt` (44 MB, from
+  github.com/ultralytics/assets, release v8.4.0; SHA-256 `401cea9a…b7d0b7`) in `runs/pretrained/`. So far it has only been run on a Mac. The code avoids what we know fails on Windows, but
   nobody has tried it there.
 
 JPEG, PNG and TIFF photos are checked. Videos, raw and HEIC files are not, and the program
@@ -57,10 +57,28 @@ file, and the page says how many.
 
 ## What we measured
 
-HERIDAL: real drone photos (4000 x 3000) of people in wild terrain. The detector, v21, is the
-published YOLO26m trained on 666 of these photos and shown each photo enlarged 1.25 times. The
-rules were written before the numbers ([larger.py](../sardrone/photoreview/larger.py)): HERIDAL's
-own lists share flights between training and test, so we left out 658 photos to keep them apart;
+The detector is the published YOLO26m, not trained by us, shown each photo enlarged 1.25 times
+(tiles of 1024 px shown at 1280, plus the whole photo), cut-off 0.0463.
+
+**How it was chosen.** First on HERIDAL, real drone photos (4000 x 3000) of people in wild
+terrain, where v21, YOLO26m trained by us on 666 of these photos, won by one person and passed
+its test. Then we ran both, unchanged, on two sets from other drones that neither had seen:
+
+| People marked, cut-off from HERIDAL | WiSARD, USA, 264 photos, 1,022 people | SARD, Croatia, 1,983 frames, 6,532 people |
+|---|---|---|
+| **YOLO26m as published** | **80 %** (76 to 83 %), 77 % of flags right | **80 %** (78 to 81 %), 83 % of flags right |
+| v21, trained by us on HERIDAL | 73 % (69 to 76 %), 77 % right | 62 % (60 to 63 %), 79 % right |
+| v0, the first demo detector | 48 %, 82 % right | 55 %, 90 % right |
+
+Training on HERIDAL helped a little there and cost on other drones, so the page uses YOLO26m.
+Because we chose it after seeing these two sets, its 80 % is slightly flattering; it was never
+run on the HERIDAL test photos. Frames of one flight or one video are alike, so the intervals
+are too narrow. Rules and code: [cameras.py](../sardrone/photoreview/cameras.py).
+
+### On HERIDAL
+
+The rules were written before the numbers ([larger.py](../sardrone/photoreview/larger.py)).
+HERIDAL's own lists share flights between training and test, so we left out 658 photos to keep them apart;
 on 222 validation photos, take the detector that marks the most people at 3 flags per photo,
 then use its cut-off unchanged, once, on the 101 test photos.
 
@@ -77,7 +95,7 @@ then use its cut-off unchanged, once, on the 101 test photos.
 | Flags to check | 476 in 101 photos, 202 of them wrong |
 | Photos without any flag | 6, with 10 people in them |
 | With v0's number of flags (215) | 187 people marked instead of v0's 126 |
-| Time | about 5 s per photo on an Apple laptop's GPU |
+| Time | 3.5 to 5 s per 4K photo on an Apple laptop's GPU, the same for YOLO26m |
 
 Our aim was 68 % of people marked with at least 59 % of flags right, roughly an average human
 reviewer in the AIR paper (arXiv 2111.09406) by a stricter rule. v21 marks 81 % with 60 % right
@@ -103,7 +121,7 @@ On HERIDAL's own 155 validation photos:
 | Photos without any flag | 34, with 99 people in them |
 | Time | 0.55 s per photo on an Apple laptop's GPU |
 
-- The training adds little: most of the gain is the larger detector and the enlarged view.
+- On HERIDAL the training added one person in 189; the gain is the larger detector and the enlarged view.
 - A flag counts when it lies on or close to the person. That is looser than the scorecard's
   rule, so these numbers cannot be compared with the README's.
 - Every test photo has people in it. Real searches are mostly empty photos, so the share of
@@ -137,5 +155,6 @@ we have not compared ours with any of them. Ask a team which they use.
 ## Credits and licences
 
 HERIDAL photos: copy by Pasi Pyrrö, [Zenodo 5662351](https://zenodo.org/records/5662351),
-CC BY 3.0; name it when showing them. The detector is Ultralytics YOLO26, AGPL-3.0, and so is v21, trained from it. Check both
+CC BY 3.0; name it when showing them. The detector is Ultralytics YOLO26, AGPL-3.0. WiSARD (University of Washington) and SARD
+(Sambolek and Ivasic-Kos) were used for testing only; see the README for their sources. Check both
 before any commercial use.

@@ -232,8 +232,9 @@ addEventListener("keydown", e => {
 });
 fetch("/review").then(r => r.json()).then(d => {
   data = d;
-  // docs/PHOTO_REVIEW.md: 274 of 337 people marked (v21), 126 of 337 (v0), at these cut-offs only
-  if (d.detector === "v21" && d.cutoff === 0.1613) $("missed").textContent = "In our test on 101 real photos the detector missed about 1 in 5 people.";
+  // docs/PHOTO_REVIEW.md, at these cut-offs only: yolo26m 80 % marked on WiSARD and SARD; v21 73 % and 62 % there; v0 126 of 337 on HERIDAL
+  if (d.detector === "yolo26m" && d.cutoff === 0.0463) $("missed").textContent = "On photos from two other drones the detector missed about 1 in 5 people.";
+  if (d.detector === "v21" && d.cutoff === 0.1613) $("missed").textContent = "On photos from two other drones the detector missed 1 in 4 to 2 in 5 people.";
   if (d.detector === "v0" && d.cutoff === 0.1241) $("missed").textContent = "In our test on 101 real photos the detector missed about 6 of every 10 people.";
   draw();
 }).catch(() => fail("The review could not be loaded. Is the program still running?"));

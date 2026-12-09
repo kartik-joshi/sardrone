@@ -14,7 +14,7 @@ from sardrone.photoreview.photo import camera_angles, find_others, find_photos, 
 from sardrone.photoreview.review import Review, fingerprint
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION, CUTOFF = "v21", 0.1613  # chosen on the validation photos by the rules in sardrone.photoreview.larger
+VERSION, CUTOFF = "yolo26m", 0.0463  # as published; cut-off from HERIDAL validation, see larger.py and cameras.py
 ENLARGED = ("v21", "yolo26s", "yolo26m")  # these look at the photo enlarged 1.25 times, as they were chosen and tested
 CROP_PX = 320  # side of the square shown to the reviewer, in photo pixels (larger for a large box)
 

@@ -346,7 +346,7 @@ def test_most_people_at_a_share_of_right_flags(monkeypatch):
     assert larger.at_precision({"a": {"boxes": [far], "scores": [0.9]}})["marked"] == 0
 
 
-@pytest.mark.parametrize("args, detector, enlarged", [([], "v21", True), (["--detector", "v0", "--cutoff", "0.1241"], "v0", False)])
+@pytest.mark.parametrize("args, detector, enlarged", [([], "yolo26m", True), (["--detector", "v21", "--cutoff", "0.1613"], "v21", True), (["--detector", "v0", "--cutoff", "0.1241"], "v0", False)])
 def test_the_scan_looks_the_way_its_detector_was_tested(tmp_path, monkeypatch, args, detector, enlarged):
     from sardrone.photoreview import scan as module
 
