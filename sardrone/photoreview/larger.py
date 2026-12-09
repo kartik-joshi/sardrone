@@ -39,6 +39,11 @@ training loss rose with the learning rate. Gradients on the Apple GPU and the CP
 was the suspect. Now `rate` trains YOLO26m for 3 epochs at each of RATES, and the one with the higher
 best mAP50 on the validation pieces is used for the new v21, 20 epochs. v21 was not scored on whole
 photos before this change, and no new detector was run on the test photos.
+
+The second trial (2e-5) was cut off after its first epoch by a crash of the Mac's GPU that started in
+another program. It was not repeated: that epoch's mAP50, 0.719, was already above the best of the
+three at 1e-4, 0.624 (untrained: 0.696), so the rule above gives 2e-5 whatever the other epochs had
+been. v21 is resumed from its last finished epoch if the same happens to it.
 """
 
 from __future__ import annotations
