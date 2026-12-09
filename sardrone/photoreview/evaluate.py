@@ -96,11 +96,11 @@ def cutoff_for(pred: dict, flags_per_photo: float) -> float:
     return float(scores[min(keep, len(scores)) - 1])
 
 
-def score(pred: dict, cutoff: float) -> dict:
-    """Totals at one cut-off, and per photo for the bootstrap."""
+def score(pred: dict, cutoff: float, truth_of=None) -> dict:
+    """Totals at one cut-off, and per photo for the bootstrap. `truth(stem)`: the people in a photo."""
     rows = []
     for stem, p in pred.items():
-        people = truth(stem)
+        people = (truth_of or truth)(stem)
         flags = [b for b, s in zip(p["boxes"], p["scores"]) if s >= cutoff]
         found = sum(k is not None for k in match(flags, people))
         rows.append((len(people), found, len(flags)))

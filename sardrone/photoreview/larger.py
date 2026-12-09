@@ -146,11 +146,11 @@ def report(name: str, pred: dict) -> int:
     return s["marked"]
 
 
-def at_precision(pred: dict, right: float = TARGET_RIGHT) -> dict:
+def at_precision(pred: dict, right: float = TARGET_RIGHT, truth_of=None) -> dict:
     """The cut-off that marks the most people while at least `right` of the flags mark one."""
     flags, people = [], 0
     for stem, p in pred.items():
-        truth = evaluate.truth(stem)
+        truth = (truth_of or evaluate.truth)(stem)
         people += len(truth)
         flags += [(s, k is not None) for s, k in zip(p["scores"], evaluate.match(p["boxes"], truth))]
     flags.sort(key=lambda f: -f[0])

@@ -357,3 +357,12 @@ def test_the_scan_looks_the_way_its_detector_was_tested(tmp_path, monkeypatch, a
     assert main(["scan", str(tmp_path / "in"), "--out", str(tmp_path / "out"), "--device", "cpu", *args]) == 0
     data = json.loads((tmp_path / "out" / "review.json").read_text())
     assert seen == [detector, enlarged] and data["detector"] == detector
+
+
+def test_wisard_labels_become_pixel_boxes(tmp_path, monkeypatch):
+    from sardrone.photoreview import cameras
+
+    monkeypatch.setattr(cameras, "WISARD", tmp_path)
+    (tmp_path / "a.txt").write_text("0 0.5 0.25 0.1 0.2\n\n")
+    assert cameras.truth("wisard", "a") == pytest.approx([(1728, 324, 2112, 756)])
+    assert cameras.truth("wisard", "no_label") == []
