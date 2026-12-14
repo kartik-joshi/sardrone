@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drone photo review</title>
+<style>
+:root { --ink:#16211c; --soft:#55645c; --line:#cfd8d2; --bg:#f3f6f4; --card:#fff; --go:#0b6b45; --stop:#9b2c1f; --wait:#8a5a00; --mark:#ff3b1f; }
+* { box-sizing:border-box }
+body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg) }
+header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center }
+h1 { font-size:19px; margin:0 } h2 { font-size:18px; margin:0 0 4px }
+nav { display:flex; gap:4px; flex-wrap:wrap }
+button,a.button { font:inherit; font-weight:600; min-height:44px; padding:8px 16px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:8px }
+button:focus-visible,a:focus-visible { outline:3px solid #2b7de9; outline-offset:2px }
+nav button[aria-current=page] { background:var(--ink); color:#fff; border-color:var(--ink) }
+.warn { background:#fff3d6; border-bottom:1px solid #e6cd8c; padding:8px 20px; margin:0 }
+.error { background:#fbe3df; color:#6d1a10; padding:10px 20px; font-weight:600 }
+main { padding:20px; max-width:1400px; margin:0 auto }
+.check { display:grid; grid-template-columns:minmax(300px,1fr) minmax(300px,1fr); gap:20px; align-items:start }
+@media (max-width:800px) { .check { grid-template-columns:1fr } }
+.frame { position:relative; background:#dfe6e2; border-radius:8px; overflow:hidden; line-height:0 }
+.frame img { width:100%; display:block } .crop img { aspect-ratio:1 }
+.box { position:absolute; border:3px solid var(--mark); box-shadow:0 0 0 1px #fff; pointer-events:none; border-radius:2px }
+.box.confirmed { border-color:#16c27f } .box.unsure { border-color:#ffb000 }
+.crop .box { border-width:2px; box-shadow:none }
+.row { display:flex; flex-wrap:wrap; gap:10px; margin:14px 0; align-items:center }
+.yes { background:var(--go); color:#fff; border-color:var(--go) } .no { background:var(--stop); color:#fff; border-color:var(--stop) } .maybe { background:var(--wait); color:#fff; border-color:var(--wait) }
+kbd { font:600 13px ui-monospace,monospace; border:1px solid currentColor; border-radius:4px; padding:0 5px; opacity:.85 }
+.soft { color:var(--soft) } .num { font-variant-numeric:tabular-nums }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; list-style:none; padding:0; margin:14px 0 }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; height:100% }
+.card .text { padding:10px; display:grid; gap:6px; overflow-wrap:anywhere } .card>button { padding:0; border:0; border-radius:0; display:block; width:100% } .card img { width:100%; display:block; aspect-ratio:4/3; object-fit:cover }
+.card .crop, .card img.square { border-radius:0 } .card .crop img, .card img.square { aspect-ratio:1 }
+button:disabled { opacity:.45; cursor:default }
+.empty { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:24px; max-width:640px }
+dialog { width:96vw; height:94vh; max-width:none; max-height:none; border:0; border-radius:10px; padding:0 }
+dialog[open] { display:flex; flex-direction:column } dialog::backdrop { background:#000a }
+.bar { display:flex; flex-wrap:wrap; gap:8px; padding:10px; align-items:center; border-bottom:1px solid var(--line) } .bar strong { flex:1; min-width:160px; overflow-wrap:anywhere }
+.view { overflow:auto; flex:1; background:#26302b } .sheet { position:relative; width:max-content; margin:auto } .sheet img { display:block } .marking { cursor:crosshair }
+[hidden] { display:none !important }
+</style>
+</head>
+<body>
+<header>
+  <h1>Drone photo review</h1>
+  <nav aria-label="Steps">
+    <button data-tab="check">1. Check flags <span id="n-check" class="num"></span></button>
+    <button data-tab="photos">2. Look through photos <span id="n-photos" class="num"></span></button>
+    <button data-tab="found">3. Results <span id="n-found" class="num"></span></button>
+  </nav>
+</header>
+<p class="warn"><strong>No flag does not mean nobody is there.</strong> <span id="missed">The detector misses people.</span> Prototype: do not use it to rule out an area.</p>
+<div id="error" class="error" role="alert" hidden></div>
+<main id="main"></main>
+<dialog id="viewer" aria-labelledby="v-name">
+  <div class="bar"><strong id="v-name"></strong>
+    <button id="v-size"></button><button id="v-mark" aria-pressed="false">Mark a missed person</button>
+    <button id="v-done" class="yes">Looked through, next</button><button id="v-again">Not looked through after all</button><button id="v-close">Close</button></div>
+  <div id="v-error" class="error" role="alert" hidden></div>
+  <div class="view"><div class="sheet" id="sheet"></div></div>
+</dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), main = $("main"), viewer = $("viewer");
+let data, tab = "check", past = [], open = null, full = false, marking = false, busy = false, seen = false, rejected = false, group = null;
+
+// Everything from files (names!) goes in as text, never as HTML.
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v);
+  e.append(...kids.filter(k => k !== null));
+  return e;
+}
+function fail(text) { for (const e of [$("error"), $("v-error")]) { e.textContent = text; e.hidden = !text; } }
+async function send(path, body) {
+  try {
+    const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const answer = await r.json();
+    if (!r.ok) throw new Error(answer.error);
+    fail(""); return answer;
+  } catch (e) { fail("Not saved: " + (e instanceof TypeError ? "the program is not answering. Is it still running in its window?" : e.message + ".")); return null; }
+}
+const waiting = () => data.flags.filter(f => f.status === "unreviewed").sort((a, b) => b.confidence - a.confidence);
+const photoOf = f => data.photos[f.photo];
+const place = p => p.latitude === null ? "No GPS position in this photo" : `Camera at ${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}` + (p.mgrs ? ` (${p.mgrs})` : "");
+const when = p => p.time ? p.time.replace("T", " ") : "No time in this photo";
+const ORDER = ["confirmed", "unsure", "rejected"], LABEL = {confirmed: "Person", rejected: "Not a person", unsure: "Unsure", unreviewed: "Not checked"};
+function outline(f, p, left = 0, top = 0) {  // p: the photo, or the crop that starts at (left, top)
+  const x0 = f.box[0] - left, y0 = f.box[1] - top, x1 = f.box[2] - left, y1 = f.box[3] - top, pad = Math.max(8, p.width / 200), b = el("div", {className: "box"});
+  Object.assign(b.style, {left: 100 * (x0 - pad) / p.width + "%", top: 100 * (y0 - pad) / p.height + "%",
+    width: 100 * (x1 - x0 + 2 * pad) / p.width + "%", height: 100 * (y1 - y0 + 2 * pad) / p.height + "%"});
+  return b;
+}
+async function decide(f, status, remember = true) {
+  if (busy || (remember && tab === "check" && group === null && !seen)) return;  // never decide about a picture that is not on screen yet
+  busy = true;
+  if (await send("/decide", {flag: f.id, status, seen_as: f.status})) { if (remember) past.push([[f.id, f.status]]); f.status = status; draw(); }
+  busy = false;
+}
+async function undo() {
+  if (!past.length || busy) return;
+  const step = past[past.length - 1];  // one decision, or all of a group
+  while (step.length) {
+    const [id, before] = step[step.length - 1];
+    await decide(data.flags[id], before, false);
+    if (data.flags[id].status !== before) return;  // not saved: the rest stays to be undone
+    step.pop();
+  }
+  past.pop(); draw();
+}
+
+// Many flags in one photo are often the same stones. Their close-ups side by side, so the rest is never rejected unseen.
+const together = i => data.flags.filter(f => f.photo === i && f.status === "unreviewed").sort((a, b) => b.confidence - a.confidence);
+function drawGroup() {
+  const list = together(group), p = data.photos[group];
+  if (!list.length) { group = null; return drawCheck(); }
+  const rest = el("button", {className: "no", disabled: true, onclick: async () => {
+    if (busy) return;
+    busy = true;
+    const step = [];
+    for (const f of list) { if (!await send("/decide", {flag: f.id, status: "rejected", seen_as: f.status})) break; step.push([f.id, f.status]); f.status = "rejected"; }
+    if (step.length) past.push(step);
+    busy = false; draw(); scrollTo(0, 0);
+  }}, list.length === 1 ? "This one is not a person" : `All ${list.length} shown here are not people`);
+  let loaded = 0;
+  const close = f => el("li", {}, el("div", {className: "card"},
+    el("div", {className: "frame crop"}, el("img", {src: `/crop/${f.id}`, alt: "Close-up of a flagged spot, outlined", onload: () => { rest.disabled = ++loaded < list.length; }}), outline(f, {width: f.crop[2], height: f.crop[2]}, f.crop[0], f.crop[1])),
+    el("div", {className: "text"}, el("button", {className: "yes", onclick: () => decide(f, "confirmed")}, "Person"), el("button", {className: "maybe", onclick: () => decide(f, "unsure")}, "Unsure"))));
+  main.append(el("h2", {}, `${p.photo}: ${list.length} flags together`), el("p", {className: "soft"}, "First pick out every person and every spot you are unsure about. Then reject the rest with the button below them."),
+    el("div", {className: "row"}, el("button", {onclick: () => { group = null; draw(); }}, "Back to one at a time"), el("button", {onclick: () => show(group)}, "Open full photo"), el("button", {onclick: undo, disabled: !past.length}, "Undo")),
+    el("ul", {className: "grid"}, ...list.map(close)), el("div", {className: "row"}, rest));
+}
+function drawCheck() {
+  if (group !== null) return drawGroup();
+  const list = waiting(), back = el("button", {onclick: undo, disabled: !past.length}, "Undo ", el("kbd", {}, "Z"));
+  if (!list.length) return main.append(el("div", {className: "empty"}, el("h2", {}, data.flags.length ? "All flags are checked" : "Nothing was flagged"),
+    el("p", {}, "People can still be in these photos. Next, look through the photos yourself."),
+    el("div", {className: "row"}, el("button", {className: "yes", onclick: () => go("photos")}, "Look through photos"), back)));
+  const f = list[0], p = photoOf(f);
+  seen = false;
+  const same = together(f.photo).length;
+  main.append(el("h2", {}, "Is this a person?"), el("p", {className: "soft num"}, `${list.length} left, most likely first. ${p.photo}. ${when(p)}. ${place(p)}. ${p.camera}`),
+    el("div", {className: "row"},
+      el("button", {className: "yes", onclick: () => decide(f, "confirmed")}, "Person ", el("kbd", {}, "P")),
+      el("button", {className: "no", onclick: () => decide(f, "rejected")}, "Not a person ", el("kbd", {}, "N")),
+      el("button", {className: "maybe", onclick: () => decide(f, "unsure")}, "Unsure ", el("kbd", {}, "U")), back,
+      el("button", {onclick: () => show(f.photo)}, "Open full photo ", el("kbd", {}, "O")),
+      same > 3 ? el("button", {onclick: () => { group = f.photo; draw(); }}, `Check the ${same} in this photo together`) : null),
+    el("div", {className: "check"},
+      el("div", {className: "frame crop"}, el("img", {src: `/crop/${f.id}`, alt: "Close-up of the flagged spot, outlined", onload: () => { seen = true; }, onerror: () => { seen = true; fail("The close-up is missing. Open the full photo before you decide."); }}), outline(f, {width: f.crop[2], height: f.crop[2]}, f.crop[0], f.crop[1])),
+      el("div", {className: "frame"}, el("img", {src: `/thumb/${f.photo}`, alt: "The whole photo, with the spot outlined"}), outline(f, p))));
+}
+function drawPhotos() {
+  const todo = data.photos.filter(p => !p.looked_through && !p.error).length, bad = data.photos.filter(p => p.error);
+  main.append(el("h2", {}, "Look through the photos yourself"), el("p", {className: "soft"}, `${todo} of ${data.photos.length} not looked through yet. Open one to zoom in or mark a person the detector missed.`));
+  if (bad.length) main.append(el("p", {role: "alert"}, el("strong", {}, `Could not be read and were NOT checked (${bad.length}). Scan again to retry them: `), bad.map(p => p.photo).join(", ")));
+  if (data.not_checked.length) main.append(el("p", {role: "alert"}, el("strong", {}, `Videos, raw and HEIC files are NOT checked (${data.not_checked.length}): `), data.not_checked.slice(0, 20).join(", ") + (data.not_checked.length > 20 ? " and more" : "")));
+  main.append(el("ul", {className: "grid"}, ...data.photos.map((p, i) => p.error ? null : el("li", {}, el("div", {className: "card"},
+    el("button", {onclick: () => show(i), ariaLabel: "Open " + p.photo}, el("img", {src: `/thumb/${i}`, alt: "", loading: "lazy"})),
+    el("div", {className: "text"}, el("span", {}, p.photo), el("span", {className: "soft num"}, (p.looked_through ? "Looked through" : "Not looked through") + `, ${data.flags.filter(f => f.photo === i).length} flags`))))).filter(Boolean)));
+}
+function drawFound() {
+  const count = s => data.flags.filter(f => f.status === s).length, shown = data.flags.filter(f => f.status === "confirmed" || f.status === "unsure" || (rejected && f.status === "rejected")).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.id - b.id);
+  const noGps = data.flags.filter(f => (f.status === "confirmed" || f.status === "unsure") && photoOf(f).latitude === null).length;
+  main.append(el("h2", {}, "Results"), el("p", {className: "num"}, `${count("confirmed")} marked as a person, ${count("unsure")} unsure, ${count("rejected")} not a person, ${count("unreviewed")} not checked.`),
+    el("p", {className: "soft"}, "Positions are where the drone's camera was. The person can be some distance away, in the direction the camera faced."),
+    el("div", {className: "row"}, el("a", {className: "button", href: "/people.geojson"}, "Save people and unsure for a map (GeoJSON)"), el("a", {className: "button", href: "/all-flags.csv"}, "Save all flags (CSV)"),
+      el("button", {onclick: () => { rejected = !rejected; draw(); }, disabled: !count("rejected")}, rejected ? "Hide \"not a person\"" : "Also show \"not a person\"")));
+  if (noGps) main.append(el("p", {role: "alert"}, el("strong", {}, `${noGps} of the people and unsure spots have no GPS position and are missing from the map file.`), " They are in the CSV."));
+  if (!shown.length) return main.append(el("div", {className: "empty"}, "Nothing marked as a person or unsure yet."));
+  main.append(el("ul", {className: "grid"}, ...shown.map(f => { const p = photoOf(f); return el("li", {}, el("div", {className: "card"},
+    el("button", {onclick: () => show(f.photo), ariaLabel: "Open " + p.photo}, el("img", {className: "square", src: `/crop/${f.id}`, alt: "", loading: "lazy"})),
+    el("div", {className: "text"}, el("strong", {}, LABEL[f.status] + (f.source === "person" ? " (marked by hand)" : "")), el("span", {}, p.photo), el("span", {className: "soft num"}, when(p)), el("span", {className: "num"}, place(p)), el("span", {className: "soft"}, p.camera),
+      f.source !== "person" ? el("button", {onclick: () => decide(f, "unreviewed")}, "Check again")
+        : f.status === "rejected" ? el("button", {onclick: () => decide(f, "confirmed")}, "Put back") : el("button", {onclick: () => decide(f, "rejected")}, "Remove")))); })));
+}
+function draw() {
+  $("n-check").textContent = waiting().length; $("n-photos").textContent = data.photos.filter(p => !p.looked_through && !p.error).length;
+  $("n-found").textContent = data.flags.filter(f => f.status === "confirmed").length;
+  document.querySelectorAll("nav button").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  main.replaceChildren(); ({check: drawCheck, photos: drawPhotos, found: drawFound})[tab]();
+  if (open !== null) drawViewer();
+}
+function go(t) { tab = t; group = null; draw(); scrollTo(0, 0); }
+
+// ---- one photo, full size ----
+function show(i) { open = i; full = false; marking = false; if (!viewer.open) viewer.showModal(); drawViewer(); }
+function drawViewer() {
+  const p = data.photos[open], view = viewer.querySelector(".view"), sheet = $("sheet");
+  $("v-name").textContent = p.photo; $("v-size").textContent = full ? "Fit to window" : "Full size";
+  $("v-mark").setAttribute("aria-pressed", marking); $("v-mark").textContent = marking ? "Click on the person (or cancel)" : "Mark a missed person";
+  $("v-again").hidden = !p.looked_through;
+  sheet.className = "sheet" + (marking ? " marking" : "");
+  const scale = full ? 1 : Math.min(view.clientWidth / p.width, view.clientHeight / p.height);
+  let img = sheet.querySelector("img");
+  if (!img || img.dataset.i !== String(open)) { img = el("img", {src: `/photo/${open}`, alt: p.photo, onload: () => { $("v-done").disabled = false; }, onerror: () => fail("This photo cannot be opened. Is the disk or memory card still connected?")}); $("v-done").disabled = true; img.dataset.i = open; }
+  img.width = p.width * scale; img.height = p.height * scale;
+  sheet.replaceChildren(img, ...data.flags.filter(f => f.photo === open && f.status !== "rejected").map(f => { const b = outline(f, p); b.classList.add(f.status); return b; }));
+}
+$("v-size").onclick = () => { full = !full; drawViewer(); if (full) { const v = viewer.querySelector(".view"); v.scrollTo((v.scrollWidth - v.clientWidth) / 2, (v.scrollHeight - v.clientHeight) / 2); } };
+$("v-mark").onclick = () => { marking = !marking; drawViewer(); };
+$("v-close").onclick = () => viewer.close();
+viewer.onclose = () => { open = null; };
+$("v-again").onclick = async () => {
+  if (await send("/looked-through", {photo: open, done: false})) { data.photos[open].looked_through = false; draw(); }
+};
+$("v-done").onclick = async () => {
+  const p = data.photos[open];
+  if (!await send("/looked-through", {photo: open, done: true})) return;
+  p.looked_through = true;
+  const later = [...data.photos.keys()].filter(i => !data.photos[i].looked_through && !data.photos[i].error), next = later.find(i => i > open) ?? later[0];
+  if (next === undefined) viewer.close(); else { open = next; full = marking = false; }
+  draw();
+};
+$("sheet").onclick = async e => {
+  const img = $("sheet").querySelector("img"), p = data.photos[open];
+  if (e.target !== img) return;
+  const r = img.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * p.width, y = (e.clientY - r.top) / r.height * p.height;
+  if (!marking) {  // zoom in on the spot that was clicked
+    if (full) return; full = true; drawViewer(); const v = viewer.querySelector(".view"); v.scrollTo(x - v.clientWidth / 2, y - v.clientHeight / 2); return;
+  }
+  const f = await send("/mark", {photo: open, x, y});
+  if (f) { data.flags.push(f); marking = false; draw(); }
+};
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.tab));
+addEventListener("resize", () => { if (open !== null) drawViewer(); });
+addEventListener("keydown", e => {
+  if (viewer.open || tab !== "check" || group !== null || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const f = waiting()[0], k = e.key.toLowerCase();
+  if (k === "z") undo(); else if (!f) return; else if (k === "p") decide(f, "confirmed"); else if (k === "n") decide(f, "rejected"); else if (k === "u") decide(f, "unsure"); else if (k === "o") show(f.photo);
+});
+fetch("/review").then(r => r.json()).then(d => {
+  data = d;
+  // docs/PHOTO_REVIEW.md, at these cut-offs only: yolo26m 80 % marked on WiSARD and SARD; v21 73 % and 62 % there; v0 126 of 337 on HERIDAL
+  if (d.detector === "yolo26m" && d.cutoff === 0.0463) $("missed").textContent = "On photos from two other drones the detector missed about 1 in 5 people.";
+  if (d.detector === "v21" && d.cutoff === 0.1613) $("missed").textContent = "On photos from two other drones the detector missed 1 in 4 to 2 in 5 people.";
+  if (d.detector === "v0" && d.cutoff === 0.1241) $("missed").textContent = "In our test on 101 real photos the detector missed about 6 of every 10 people.";
+  draw();
+}).catch(() => fail("The review could not be loaded. Is the program still running?"));
+</script>
+</body>
+</html>
