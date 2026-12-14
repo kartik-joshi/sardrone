@@ -41,6 +41,12 @@ could be memory. And it only describes detectors; it does not show what would re
 CHANGED the same evening, before any arm had finished or been tested: 6 epochs instead of 10, because
 36 runs would have taken 10 hours. A run that the Mac's GPU crashes is started again from the
 beginning with the same seed, at most three times.
+
+RESULT, 14 December 2026, all 36 runs: the claim is NOT supported; the difference points the other way.
+`people` minus `ground`: HERIDAL -> SARD -5.3 points (-10.2 to +0.2), SARD -> HERIDAL -12.4 (-18.2 to -6.9).
+                      source  control  people  ground  both  real
+    HERIDAL -> SARD     76.2     76.1    73.1    78.4  87.9  93.1
+    SARD -> HERIDAL     77.1     76.2    73.0    85.4  85.3  88.4
 """
 
 from __future__ import annotations
