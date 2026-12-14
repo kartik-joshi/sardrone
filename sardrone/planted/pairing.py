@@ -24,6 +24,13 @@ with target people and target ground; `people` and `ground` each lacked one ingr
 5. CLAIM: "pairing matters", if the 95 % interval (people and draws resampled, arms paired by draw) is above
    zero in BOTH directions. One direction: "mixed". Neither: what counts is having both ingredients.
 6. If fewer than five draws finish, the report says how many, and the rules stay the same.
+
+RESULT, 14 December 2026, all five draws: the claim is NOT supported in either direction.
+                      control  split  both   both minus split
+    HERIDAL -> SARD      71.4   81.8  81.3   -0.6 (-5.2 to +3.5)
+    SARD -> HERIDAL      77.2   84.7  87.1   +2.4 (-3.0 to +9.1)
+A small effect of pairing is not ruled out. Not the question asked, but shown by the same runs: `split` minus
+`control` is +10.4 (+4.2 to +19.4) and +7.5 (+3.3 to +11.6).
 """
 
 from __future__ import annotations
