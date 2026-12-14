@@ -12,7 +12,7 @@ the other drone's people even on familiar ground. Those people were in the train
 could be memory. And it only describes detectors; it does not show what would repair them.
 
 1. Two directions: HERIDAL -> SARD and SARD -> HERIDAL (source -> target). Detector: YOLO11n as
-   published, trained 10 epochs on 512 px pieces shown at 640, last weights, three seeds per arm.
+   published, trained 6 epochs (first: 10) on 512 px pieces shown at 640, last weights, three seeds per arm.
 2. Every arm has the same 1,200 source pieces with real people and 600 source pieces of empty ground,
    plus 600 pieces that differ:
        source   more real source pieces with people                 (nothing from the target)
@@ -37,6 +37,10 @@ could be memory. And it only describes detectors; it does not show what would re
    (sharpness, colour, compression) as well as pose and clothes. The HERIDAL test photos were used once
    before, for v21; nothing was chosen on them for this study. The same volunteers may appear in both
    halves of SARD, so part of a gain there can be those individuals, not "people seen by this drone".
+
+CHANGED the same evening, before any arm had finished or been tested: 6 epochs instead of 10, because
+36 runs would have taken 10 hours. A run that the Mac's GPU crashes is started again from the
+beginning with the same seed, at most three times.
 """
 
 from __future__ import annotations
@@ -44,6 +48,8 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
+import sys
 import time
 
 import cv2
@@ -57,7 +63,7 @@ OUT = pilot.HERE / "runs" / "planted" / "transplant"
 ARMS = ("source", "control", "people", "ground", "both", "real")
 DIRECTIONS = (("heridal", "sard"), ("sard", "heridal"))
 SEEDS = (1, 2, 3)
-PIECE, EPOCHS = 512, 10
+PIECE, EPOCHS = 512, 6
 REAL, EMPTY, EXTRA, DONORS = 1200, 600, 600, 100
 TEST_PEOPLE, TEST_EMPTY = 500, 400
 WRONG_PER_PIECE = 0.25
@@ -173,26 +179,35 @@ def look_at_test(model, name: str, device: str, batch: int = 8) -> list:
     return out
 
 
-def train(device: str) -> None:
+def train_one(name: str, device: str) -> None:
     from ultralytics import YOLO
 
+    direction, arm, seed = name.split("_")
+    source, target = direction.split("-")
+    start, run = time.monotonic(), OUT / "train" / name
+    shutil.rmtree(run, ignore_errors=True)
+    YOLO(str(pilot.home() / ".cache/ultralytics/yolo11n.pt")).train(
+        data=str(OUT / direction / f"{arm}.yaml"), project=str(run.parent), name=run.name, epochs=EPOCHS, cache="ram",
+        imgsz=640, batch=16, device=device, workers=4, seed=int(seed), optimizer="AdamW", lr0=0.001, lrf=0.01,
+        warmup_epochs=1.0, warmup_bias_lr=0.0, close_mosaic=2, flipud=0.5, val=False, plots=False, verbose=False)  # fmt: skip
+    model = YOLO(str(run / "weights" / "last.pt"))
+    scores = {"target": look_at_test(model, target, device), "source": look_at_test(model, source, device)}
     (OUT / "scores").mkdir(parents=True, exist_ok=True)
-    for seed in SEEDS:  # whole rounds first, so a night cut short still leaves a complete comparison
-        for source, target in DIRECTIONS:
-            for arm in ARMS:
-                name = f"{source}-{target}_{arm}_{seed}"
-                path = OUT / "scores" / f"{name}.json"
-                if path.exists():
-                    continue
-                start, run = time.monotonic(), OUT / "train" / name
-                shutil.rmtree(run, ignore_errors=True)
-                YOLO(str(pilot.home() / ".cache/ultralytics/yolo11n.pt")).train(
-                    data=str(OUT / f"{source}-{target}" / f"{arm}.yaml"), project=str(run.parent), name=run.name, epochs=EPOCHS,
-                    imgsz=640, batch=16, device=device, workers=4, seed=seed, optimizer="AdamW", lr0=0.001, lrf=0.01,
-                    warmup_epochs=1.0, warmup_bias_lr=0.0, close_mosaic=2, flipud=0.5, val=False, plots=False, verbose=False)  # fmt: skip
-                model = YOLO(str(run / "weights" / "last.pt"))
-                path.write_text(json.dumps({"target": look_at_test(model, target, device), "source": look_at_test(model, source, device)}))
-                print(name, f"{(time.monotonic() - start) / 60:.1f} min", flush=True)
+    (OUT / "scores" / f"{name}.json").write_text(json.dumps(scores))
+    with open(OUT / "done.log", "a") as log:
+        log.write(f"{name} {(time.monotonic() - start) / 60:.1f} min\n")
+
+
+def train(device: str) -> None:
+    """Whole rounds (one seed of everything) first, so a night cut short still leaves a complete comparison."""
+    for name in [f"{s}-{t}_{arm}_{seed}" for seed in SEEDS for s, t in DIRECTIONS for arm in ARMS]:
+        for attempt in range(3):  # a new process each time: the GPU sometimes hangs, and takes the process with it
+            if (OUT / "scores" / f"{name}.json").exists():
+                break
+            if attempt:
+                with open(OUT / "done.log", "a") as log:
+                    log.write(f"{name} failed, again\n")
+            subprocess.run([sys.executable, "-m", "sardrone.planted.transplant", "one", name, "--device", device], cwd=pilot.HERE)
 
 
 def cutoff(plain_scores, wrong_per_piece: float = WRONG_PER_PIECE) -> float:
@@ -244,7 +259,8 @@ def report() -> dict:
 
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("make", "train", "report"))
+    parser.add_argument("command", choices=("make", "train", "one", "report"))
+    parser.add_argument("name", nargs="?", help="for `one`: heridal-sard_people_1")
     parser.add_argument("--device", default="mps")
     args = parser.parse_args(argv)
     if args.command == "make":
@@ -255,6 +271,8 @@ def main(argv=None) -> None:
             make_test(name, held)
     elif args.command == "train":
         train(args.device)
+    elif args.command == "one":
+        train_one(args.name, args.device)
     else:
         report()
 
