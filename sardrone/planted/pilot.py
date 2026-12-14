@@ -39,6 +39,8 @@ SIDE, SHOWN = 1024, 1280
 SEED = 1301
 DETECTORS = ("v0", "v1", "v4", "v6", "v8", "v9", "v13", "v19", "v20", "v21", "yolo26s", "yolo26m")
 CUTOFFS = (0.05, 0.1, 0.2)
+SEEN = {"v4": {"sard"}, "v6": {"sard"}, "v8": {"sard"}, "v13": {"sard"}, "v19": {"heridal"}, "v20": {"heridal", "sard"}, "v21": {"heridal"}}
+# SEEN: sets with photos in the detector's training (docs/DEVLOG.md). Their rows are shown, not counted in the errors.
 LOWEST = 0.02  # boxes below this score are not kept
 
 
@@ -258,10 +260,12 @@ def report() -> None:
                 s = {k: 100 * (table[d, name, k] >= cut).mean() for k in ("real", "cross", "same", "ground", "before")}
                 home_share = 100 * (table[d, other, "real"] >= cut).mean()
                 print(f"  {d:8s} " + " ".join(f"{s[k]:5.0f}" for k in s) + f" | {home_share:5.0f}")
+                if SEEN.get(d):  # it would compare places it knows with places it does not
+                    continue
                 for k, v in (("cross", s["cross"]), ("same", s["same"]), ("home", home_share)):
                     errors[k].append(v - s["real"])
         for k, v in errors.items():
-            print(f"  {k}: mean absolute error {np.abs(v).mean():.1f} points, mean error {np.mean(v):+.1f}")
+            print(f"  {k}: mean absolute error {np.abs(v).mean():.1f} points, mean error {np.mean(v):+.1f} ({len(v)} cases, detectors that saw neither set)")
 
 
 def main(argv=None) -> None:

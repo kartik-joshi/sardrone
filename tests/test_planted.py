@@ -144,3 +144,20 @@ def test_a_batch_the_library_gave_up_on_is_done_again_one_by_one():
 
     assert pilot.look(Slow(), ["a", "b", "c"], "cpu") == ["a", "b", "c"]
     assert Slow.calls == [3, 1, 1, 1]
+
+
+def test_gain_draws_whole_places():
+    from sardrone.planted import final
+
+    rows = [{"unit": u, "home": 10.0, "shift": -4.0} for u in "AABBBC"]
+    assert final.gain(rows) == (6.0, 6.0, 6.0)
+    mixed = rows + [{"unit": "D", "home": 0.0, "shift": 30.0}]
+    middle, low, high = final.gain(mixed)
+    assert low < 0 < high or low < middle < high
+
+
+def test_detectors_are_not_tested_on_footage_they_saw():
+    from sardrone.planted import flights, pilot
+
+    assert ("v6", "SARD1") in flights.TRAINED_ON and ("v0", "SARD1") not in flights.TRAINED_ON
+    assert "sard" in pilot.SEEN["v20"]
