@@ -161,3 +161,15 @@ def test_detectors_are_not_tested_on_footage_they_saw():
 
     assert ("v6", "SARD1") in flights.TRAINED_ON and ("v0", "SARD1") not in flights.TRAINED_ON
     assert "sard" in pilot.SEEN["v20"]
+
+
+def test_split_and_both_hold_the_same_ingredients():
+    from collections import Counter
+
+    from sardrone.planted.pairing import RECIPE, paired
+
+    who_where = {"control": ("source", "source"), "people": ("target", "source"), "ground": ("source", "target"), "both": ("target", "target")}
+    used = {arm: [who_where[part] for part, _ in RECIPE[arm]] for arm in ("split", "both")}
+    for i in (0, 1):
+        assert Counter(u[i] for u in used["split"]) == Counter(u[i] for u in used["both"])
+    assert paired([[1, 1], [1, 1]], [[0, 0], [0, 0]]) == (100.0, 100.0, 100.0)
