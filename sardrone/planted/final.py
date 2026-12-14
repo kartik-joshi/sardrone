@@ -21,6 +21,14 @@ ALSO SHOWN   the same with known places from other drones only ("new drone"), wh
              places say it should NOT help for trained detectors; "scores"; and counting on n labelled people.
 Limits       SARD's halves are one shoot, so its five stretches are not independent new flights. "shift"
              knows the median person size in pixels, as a team does from flying height and camera.
+
+RESULT, 14 December 2026 (151 cases, 16 places, 11 detectors): the claim is supported, the gain is small.
+    home minus shift +3.8 points (+0.6 to +6.4); mean absolute error home 18.0, scores 17.5, shift 14.2.
+    From other drones only: +6.0 (+2.9 to +9.6); home 22.3, shift 16.3.
+    Labelling and counting 5 people of the new place is 14 points off, 10 people about 10.
+Looked at afterwards, not planned (`final_check.py`): person size alone does not explain it (20.1 off); the
+simple share of planted people found does as well (13.6); all of the gain is in the HERIDAL places and WiSARD,
+none on SARD (home 11.2, shift 12.8).
 """
 
 from __future__ import annotations

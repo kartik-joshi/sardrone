@@ -176,17 +176,13 @@ def estimates(s: Scores, unit, homes, cut, kind) -> dict[str, float]:
 
 
 def count_errors(s: Scores, unit, cut, people: int, draws: int = 400, seed: int = 0) -> float:
-    """The plain alternative: label `people` real people of the new flight, taken photo by photo, and count.
-    Mean absolute error against the other people of the flight."""
-    rng, photos = np.random.default_rng(seed), {}
-    for row, value in s.by[unit, "real"]:
-        photos.setdefault(row["photo"], []).append(float(value >= cut))
-    names, errors = list(photos), []
-    for _ in range(draws):
-        values = [v for i in rng.permutation(len(names)) for v in photos[names[i]]]
-        if len(values) > people:
-            errors.append(abs(np.mean(values[:people]) - np.mean(values[people:])))
-    return 100 * float(np.mean(errors)) if errors else float("nan")
+    """The plain alternative: label `people` real people of the new flight and count. Mean absolute error
+    against the same truth the other estimates are held to. People are drawn one by one; people of one
+    photo are alike, so a team that labels a few photos does somewhat worse than this.
+    CORRECTED 14 December 2026 after the final test: it used to compare with the people left over, and in a
+    place with 21 people that is one person, so 20 labels looked worse than 10."""
+    rng, hits = np.random.default_rng(seed), s.real(unit, cut)
+    return 100 * float(np.mean([abs(rng.choice(hits, people).mean() - hits.mean()) for _ in range(draws)]))
 
 
 def report(out, verbose: bool = True) -> None:
