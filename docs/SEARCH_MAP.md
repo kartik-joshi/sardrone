@@ -160,29 +160,44 @@ been tried.
 - **Background images** must have north up and straight latitude/longitude
   edges, which you type.
 
-## A real map background (not downloaded yet)
+## A real map background
 
-The app shows a plain grid, or a GeoJSON file or image you import. Proposal,
-waiting for a yes:
+The search map never uses the internet. One separate command fetches a
+topographic image **ahead of time**, for areas in the United States:
 
-- **Area:** one 20 x 20 km square around the team's own training ground.
-- **Source in the United States:** one topographic image from the USGS National
-  Map. USGS says its data is [free and in the public
-  domain](https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map)
-  and asks for a credit line.
-- **Source elsewhere:** trails, roads and water for that square from
-  OpenStreetMap, as GeoJSON. The [licence is ODbL](https://www.openstreetmap.org/copyright):
-  credit is required, and changed data must keep the licence. Its standard map
-  tiles may [not be downloaded for offline
-  use](https://operations.osmfoundation.org/policies/tiles/).
-- **Size:** expected below 20 MB either way. This is an estimate, to be checked
-  before downloading.
+```bash
+PYTHONPATH=. .venv/bin/python -m sardrone.searchmap.fetch_background "38.52, -78.435" --out ~/area.json
+```
+
+It shows what it will download and asks first. Then press **Open search file**
+in the page and pick that file: it holds only the background. `--width-km`
+changes the size (20 by default, 40 at most). **Hide colours** shows the map
+without the probabilities.
+
+- **Source:** the USGS National Map, [free and in the public
+  domain](https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map).
+  The credit USGS asks for is shown under *Map background*.
+- **Size:** 3.8 MB for the 20 x 20 km test area, Shenandoah National Park in
+  Virginia. That area is a public park picked for the demo. It has no link to a
+  team or a case, and the image is not in this repository.
+- **Detail:** about 5 m per pixel at 20 km, so it blurs when zoomed in far.
+- **Privacy:** the square asked for is sent to USGS. Prepare a training area
+  this way, not the last known point of a real search.
+- **Put an invented case on a real map with care:** say so in the name of the
+  search, so that nobody takes a screenshot for a real one.
+
+Outside the United States, OpenStreetMap trails and roads could be imported as
+GeoJSON. The [licence is ODbL](https://www.openstreetmap.org/copyright): credit
+is required. Its standard map tiles may [not be downloaded for offline
+use](https://operations.osmfoundation.org/policies/tiles/). There is no command
+for this yet.
 
 ## For developers
 
 `rings.py` holds the published numbers, `prob.py` the maths, `doc.py` the saved
 document with undo, `formats.py` GeoJSON and GPX, `server.py` the local server,
-`static/` the page. The server listens on 127.0.0.1 only, refuses requests from
+`static/` the page. `fetch_background.py`
+is the one part that goes online, and nothing else calls it. The server listens on 127.0.0.1 only, refuses requests from
 other web pages, and its content policy stops the page from loading anything
 from elsewhere.
 

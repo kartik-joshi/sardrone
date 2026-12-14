@@ -6,6 +6,7 @@ import math
 import os
 import re
 import threading
+import urllib.parse
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,7 @@ import pytest
 
 from sardrone import coords
 from sardrone.searchmap import doc as docs
-from sardrone.searchmap import formats, prob, rings
+from sardrone.searchmap import fetch_background, formats, prob, rings
 from sardrone.searchmap.formats import MapError
 from sardrone.searchmap.prob import Frame, Grid
 from sardrone.searchmap.server import make_server
@@ -446,6 +447,46 @@ def test_flat_map_matches_known_degree_lengths_and_crosses_the_date_line():
     assert Frame(0, 0).scales == pytest.approx((111_320, 110_574), abs=1)
     x, _ = Frame(0, 179.99).to_xy([-179.99, 0])[0]
     assert x == pytest.approx(0.02 * 111_320, rel=1e-4)
+
+
+# ---- fetching a background ahead of time ---------------------------------------
+
+
+def test_fetch_asks_for_the_right_square_in_the_image_s_own_shape():
+    edges, address = fetch_background.plan(38.52, -78.435, 20)
+    corners = Frame(38.52, -78.435).to_xy([[edges["west"], edges["south"]],
+                                           [edges["east"], edges["north"]]])
+    assert corners.ravel() == pytest.approx([-10_000, -10_000, 10_000, 10_000], abs=0.1)
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(address).query)
+    width, height = map(int, query["size"][0].split(","))
+    degrees = (edges["east"] - edges["west"]) / (edges["north"] - edges["south"])
+    assert width <= 4096 and width / height == pytest.approx(degrees, rel=1e-3)
+    assert query["imageSR"] == ["4326"]  # plain degrees, as the page draws it
+
+
+def test_fetched_background_opens_as_a_search_with_credit(monkeypatch, tmp_path):
+    out = tmp_path / "area.json"
+    monkeypatch.setattr(fetch_background, "download", lambda address: b"\xff\xd8\xff picture")
+    command = ["x", "38.52, -78.435", "--out", str(out), "--yes"]
+    monkeypatch.setattr("sys.argv", command)
+    fetch_background.main()
+    doc = docs.loads(out.read_text("utf-8"))
+    assert "USGS" in doc["background"]["name"] and doc["start"] is None
+    with pytest.raises(SystemExit):  # never writes over a file
+        fetch_background.main()
+
+
+def test_an_answer_that_is_not_an_image_is_refused():
+    edges, _ = fetch_background.plan(38.52, -78.435, 20)
+    with pytest.raises(MapError):
+        fetch_background.background_doc(b"<html>Service down</html>", edges, "")
+
+
+def test_the_map_itself_never_loads_the_downloader():
+    for path in PACKAGE.glob("*.py"):
+        if path.name != "fetch_background.py":
+            content = path.read_text("utf-8")
+            assert "fetch_background" not in content and "urllib.request" not in content
 
 
 # ---- the server ----------------------------------------------------------------

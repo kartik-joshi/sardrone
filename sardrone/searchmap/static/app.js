@@ -11,7 +11,7 @@ let catalogue, state, background = null, bgImage = null, bgRev = -1;
 let cells = null, prior = null, heat = null, peak = 0;
 let frame = makeFrame(0, 0), view = { x: 0, y: 0, mpp: 60 }, fitted = "";
 let mode = null, points = [], cursor = null, pending = null, pinDraft = null, imageDraft = null;
-let spotlight = null;
+let spotlight = null, coloursOff = false;
 
 // ---- small helpers -----------------------------------------------------------
 
@@ -273,8 +273,10 @@ function draw() {
   if (heat) {
     const half = r.width_m / 2, [u0, v0] = toScreen([-half, half]), size = r.width_m / view.mpp;
     ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = background?.kind === "image" ? 0.6 : 0.8;
-    ctx.drawImage(heat, u0, v0, size, size);
+    ctx.globalAlpha = 0.8;
+    if (background?.kind === "image") ctx.globalCompositeOperation = "multiply"; // the map's lines stay readable
+    if (!coloursOff) ctx.drawImage(heat, u0, v0, size, size);
+    ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true;
     ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.strokeRect(u0, v0, size, size);
     label("edge of this map", u0 + size - 6, v0 + size - 6, "right");
@@ -731,6 +733,11 @@ $("bgRemove").onclick = () => change("set_background", { background: null });
 $("modeDone").onclick = finishShape;
 $("modeCancel").onclick = cancelMode;
 $("zoomIn").onclick = () => zoom(0.7); $("zoomOut").onclick = () => zoom(1.4); $("fit").onclick = fit;
+$("colours").onclick = () => {
+  coloursOff = !coloursOff;
+  $("colours").textContent = coloursOff ? "Show colours" : "Hide colours";
+  draw();
+};
 $("message").lastElementChild.onclick = () => say("");
 new ResizeObserver(draw).observe(canvas);
 
