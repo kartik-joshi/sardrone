@@ -153,7 +153,7 @@ def test_gain_draws_whole_places():
     assert final.gain(rows) == (6.0, 6.0, 6.0)
     mixed = rows + [{"unit": "D", "home": 0.0, "shift": 30.0}]
     middle, low, high = final.gain(mixed)
-    assert low < 0 < high or low < middle < high
+    assert low < 0 < high and low < middle < high
 
 
 def test_detectors_are_not_tested_on_footage_they_saw():
