@@ -37,7 +37,7 @@ def main():
                 W=fit(X,Y); med=np.median([size(a['box']) for a,_ in s.by[u,'real']])
                 sz=100/(1+np.exp(-(W[0]+W[1]*np.log(med/60))))
                 t=r['truth']
-            rr=dict(r,size=sz-t,avg=(r['planted']+sz-t)/2, half=(r['home']+r['planted'])/2)
+                rr=dict(r,size=sz-t,avg=(r['planted']+sz-t)/2, half=(r['home']+r['planted'])/2)
                 v=s.real(u,F.CUT)
                 for n in (5,10,20,40): rr[f'c{n}']=100*np.mean([abs(rng.choice(v,n).mean()-v.mean()) for _ in range(300)])
                 rr['n']=len(v); rows.append(rr)
