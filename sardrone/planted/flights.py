@@ -171,7 +171,7 @@ def report(out, verbose: bool = True) -> None:
                         errors.setdefault(k, []).append(100 * (v - truth))
                     if verbose and cut == 0.1 and kind == "tight":
                         print(f"{d:8s} {unit:6s} real {100 * truth:4.0f}  " + "  ".join(f"{k} {100 * v:4.0f}" for k, v in guess.items()))
-            print(f"cut-off {cut} {kind}: mean absolute error in points  " + "  ".join(f"{k} {np.abs(v).mean():.1f}" for k, v in errors.items()), f"({len(v)} cases)", flush=True)
+            print(f"cut-off {cut} {kind}: mean absolute error in points  " + "  ".join(f"{k} {np.abs(v).mean():.1f}" for k, v in errors.items()), f"({len(errors['home'])} cases)", flush=True)
 
 
 def main(argv=None) -> None:

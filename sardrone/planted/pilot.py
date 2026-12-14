@@ -186,8 +186,9 @@ def load(detector: str):
 
 
 def look(model, images, device: str) -> list:
-    """The detector on a few pieces. If the library runs out of time it warns and returns NO boxes for the
-    rest of the batch, which would count as people missed: here that is an error."""
+    """The detector on a few pieces. If a batch takes the library too long (a large model is enough), it
+    warns and returns NO boxes for the rest of the batch, which would count as people missed. Such a
+    batch is done again one by one: the library only gives up after a picture, so one alone is complete."""
     import logging
 
     from ultralytics.utils import LOGGER
@@ -204,8 +205,8 @@ def look(model, images, device: str) -> list:
         results = model.predict(images, imgsz=SHOWN, device=device, conf=LOWEST, max_det=300, verbose=False)
     finally:
         LOGGER.removeHandler(watch)
-    if watch.late:
-        raise RuntimeError("the library dropped boxes because it ran out of time")
+    if watch.late and len(images) > 1:
+        return [result for image in images for result in look(model, [image], device)]
     return results
 
 

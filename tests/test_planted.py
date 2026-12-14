@@ -127,3 +127,20 @@ def test_the_shift_estimate_cancels_what_planting_does():
     planted_home, planted_new = expit(real_home + bias), expit(real_new + bias)
     estimate = expit(real_home + logit(planted_new * n, n) - logit(planted_home * n, n))
     assert estimate == pytest.approx(0.6, abs=0.001)
+
+
+def test_a_batch_the_library_gave_up_on_is_done_again_one_by_one():
+    from ultralytics.utils import LOGGER
+
+    class Slow:
+        calls = []
+
+        def predict(self, images, **_):
+            self.calls.append(len(images))
+            if len(images) > 1:
+                LOGGER.warning("NMS time limit 2.400s exceeded")
+                return [images[0], *("nothing" for _ in images[1:])]
+            return [images[0]]
+
+    assert pilot.look(Slow(), ["a", "b", "c"], "cpu") == ["a", "b", "c"]
+    assert Slow.calls == [3, 1, 1, 1]
