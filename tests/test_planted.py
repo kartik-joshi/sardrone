@@ -183,3 +183,15 @@ def test_doses_change_only_who_stands_in_the_first_half():
         assert len({k for role, k in people if role == "target"}) == dose
         assert people[CHANGED:] == [who(n, 0) for n in range(CHANGED, PIECES)]
         assert sum(role == "target" for role, _ in people) == (CHANGED if dose else 0)
+
+
+def test_a_third_drone_gain_is_never_read_as_proof():
+    from sardrone.planted.third import blocked, blocks_of, verdict
+
+    assert verdict(80, -2, 4) == "the ground was enough here"
+    assert "cannot tell" in verdict(80, 3, 9)
+    assert verdict(80, -3, 8) == "undecided"
+    assert verdict(96, -3, 3) == "no room to tell"
+    block = blocks_of([{"kind": "real", "photo": f"{n // 2:03d}"} for n in range(80)] + [{"kind": "plain", "photo": "999"}])
+    assert len(block) == 80 and np.bincount(block).tolist() == [8] * 10
+    assert blocked(np.ones((3, 80)), np.zeros((3, 80)), block) == (100.0, 100.0, 100.0)

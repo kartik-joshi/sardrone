@@ -69,34 +69,53 @@ def make_test() -> None:
         transplant.make_test(name, held, seed=3304)
 
 
-def make_direction(root, source: str, target: str, photos, rng) -> None:
-    side, size = transplant.PIECE, transplant.median_size(photos[target])
-    people = {}
+def cut_people(source: str, target: str, photos, rng) -> dict[str, list[dict]]:
+    """The draw's people of both drones, scaled so that their median size is the target's."""
+    size, people = transplant.median_size(photos[target]), {}
     for role, name in (("source", source), ("target", target)):
         people[role] = pilot.donors(photos[name], transplant.DONORS, rng)
         if len(people[role]) < transplant.DONORS:
             raise ValueError(f"only {len(people[role])} people cut out of {name}")
         people[role] = [p | {"scale": size / transplant.median_size(photos[name])} for p in people[role]]
-    everyone = [(path, box) for path, boxes in photos[source].items() for box in boxes]
+    return people
+
+
+def make_shared(root, photos: dict, rng) -> None:
+    """The source pieces that every arm has: real people, and empty ground."""
+    side = transplant.PIECE
+    everyone = [(path, box) for path, boxes in photos.items() for box in boxes]
     order = np.concatenate([rng.permutation(len(everyone)) for _ in range(transplant.REAL // len(everyone) + 1)])[: transplant.REAL]
     for n, i in enumerate(order):
         path, box = everyone[i]
-        piece, x, y = transplant.real_piece(photos[source], path, box, side, rng, edge=70)
-        transplant.write(root / "shared", "train", f"base_{n:04d}", piece, transplant.labels(photos[source][path], x, y, side))
+        piece, x, y = transplant.real_piece(photos, path, box, side, rng, edge=70)
+        transplant.write(root / "shared", "train", f"base_{n:04d}", piece, transplant.labels(photos[path], x, y, side))
     for n in range(transplant.EMPTY):
-        image, x, y, _ = transplant.empty_spot(photos[source], side, rng)
+        image, x, y, _ = transplant.empty_spot(photos, side, rng)
         transplant.write(root / "shared", "train", f"empty_{n:04d}", image[y : y + side, x : x + side], [])
+
+
+def write_planted(root, arm: str, n: int, ground, person: dict, spot, flip: bool) -> None:
+    side = transplant.PIECE
+    piece, (x0, y0, x1, y1) = plant(ground.copy(), person, spot, person["scale"], flip)
+    line = ((x0 + x1) / 2 / side, (y0 + y1) / 2 / side, (x1 - x0) / side, (y1 - y0) / side)
+    transplant.write(root / arm, "train", f"extra_{n:04d}", piece, [line])
+
+
+def write_yaml(root, arm: str) -> None:
+    (root / f"{arm}.yaml").write_text(f"path: {root}\ntrain:\n  - shared/images/train\n  - {arm}/images/train\nval: {arm}/images/train\nnames:\n  0: person\n")
+
+
+def make_direction(root, source: str, target: str, photos, rng) -> None:
+    side, people = transplant.PIECE, cut_people(source, target, photos, rng)
+    make_shared(root, photos[source], rng)
     for n in range(PIECES):
         image, x, y, _ = transplant.empty_spot(photos[target], side, rng)
         ground, spot, flip = image[y : y + side, x : x + side], (rng.uniform(60, side - 60), rng.uniform(60, side - 60)), bool(rng.integers(2))
         for dose in DOSES:
             role, k = who(n, dose)
-            person = people[role][k]
-            piece, (x0, y0, x1, y1) = plant(ground.copy(), person, spot, person["scale"], flip)
-            line = ((x0 + x1) / 2 / side, (y0 + y1) / 2 / side, (x1 - x0) / side, (y1 - y0) / side)
-            transplant.write(root / f"d{dose}", "train", f"extra_{n:04d}", piece, [line])
+            write_planted(root, f"d{dose}", n, ground, people[role][k], spot, flip)
     for dose in DOSES:
-        (root / f"d{dose}.yaml").write_text(f"path: {root}\ntrain:\n  - shared/images/train\n  - d{dose}/images/train\nval: d{dose}/images/train\nnames:\n  0: person\n")
+        write_yaml(root, f"d{dose}")
 
 
 def make_draw(draw: int) -> None:
