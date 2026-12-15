@@ -36,6 +36,16 @@ The other way round it is a hard test: if even those same four people add little
 
 CHANGED while the first pieces were made, before any training: a SARD close-up, scaled to this drone, did not fit in
 a piece. People too large for a piece are passed over and the next one drawn is used.
+
+RESULT, 15 December 2026, all 18 trainings. First question: MIXED, with opposite signs.
+                       control  ground   both   ground minus control      both minus ground
+    HERIDAL -> WiSARD     84.7    93.6   92.1   +8.9 (+1.4 to +17.7)      -1.6 (-6.1 to +2.1)
+    SARD -> WiSARD        67.5    59.2   79.6   -8.3 (-14.3 to -2.7)     +20.4 (+6.7 to +31.5)
+Second question. From HERIDAL: the ground was enough here. From SARD: its people add, or the detector knows the four:
+cannot tell. From SARD the new ground alone made the detector WORSE; why was not tested.
+Recomputed with separate code: same, and the signs are the same at 0.1, 0.5 and 1.0 wrong flags, though some intervals
+of `ground` minus `control` then touch zero. Seen, not predicted: the same flight gives opposite answers for two
+sources, so what is missing depends on what the detector was trained on, not only on the new drone.
 """
 
 from __future__ import annotations
