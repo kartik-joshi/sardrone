@@ -33,6 +33,9 @@ The other way round it is a hard test: if even those same four people add little
        anything else                                   "undecided"
    If `ground` already finds 95 % or more, there is no room to gain, and the answer is "no room to tell".
 8. Whatever comes out, it is one flight, one place and four people: a hint about what to test on a larger set.
+
+CHANGED while the first pieces were made, before any training: a SARD close-up, scaled to this drone, did not fit in
+a piece. People too large for a piece are passed over and the next one drawn is used.
 """
 
 from __future__ import annotations
@@ -86,7 +89,7 @@ def make_test() -> None:
 
 
 def make_direction(root, source: str, photos: dict, rng) -> None:
-    side, people = transplant.PIECE, doses.cut_people(source, TARGET, photos, rng)
+    side, people = transplant.PIECE, doses.cut_people(source, TARGET, photos, rng, spare=10)
     doses.make_shared(root, photos[source], rng)
     grounds = {"control": photos[source], "target": complete(photos[TARGET])}
     for n in range(doses.PIECES):

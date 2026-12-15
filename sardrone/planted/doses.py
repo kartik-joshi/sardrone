@@ -69,14 +69,16 @@ def make_test() -> None:
         transplant.make_test(name, held, seed=3304)
 
 
-def cut_people(source: str, target: str, photos, rng) -> dict[str, list[dict]]:
-    """The draw's people of both drones, scaled so that their median size is the target's."""
+def cut_people(source: str, target: str, photos, rng, spare: int = 0) -> dict[str, list[dict]]:
+    """The draw's people of both drones, scaled so that their median size is the target's. People too large for a
+    piece after that are passed over; `spare` is how many extra to cut for it."""
     size, people = transplant.median_size(photos[target]), {}
     for role, name in (("source", source), ("target", target)):
-        people[role] = pilot.donors(photos[name], transplant.DONORS, rng)
+        scale = size / transplant.median_size(photos[name])
+        cut = [p | {"scale": scale} for p in pilot.donors(photos[name], transplant.DONORS + spare, rng)]
+        people[role] = [p for p in cut if max(p["mask"].shape) * scale < transplant.PIECE][: transplant.DONORS]
         if len(people[role]) < transplant.DONORS:
             raise ValueError(f"only {len(people[role])} people cut out of {name}")
-        people[role] = [p | {"scale": size / transplant.median_size(photos[name])} for p in people[role]]
     return people
 
 
