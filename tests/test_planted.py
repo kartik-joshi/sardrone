@@ -173,3 +173,13 @@ def test_split_and_both_hold_the_same_ingredients():
     for i in (0, 1):
         assert Counter(u[i] for u in used["split"]) == Counter(u[i] for u in used["both"])
     assert paired([[1, 1], [1, 1]], [[0, 0], [0, 0]]) == (100.0, 100.0, 100.0)
+
+
+def test_doses_change_only_who_stands_in_the_first_half():
+    from sardrone.planted.doses import CHANGED, DOSES, PIECES, who
+
+    for dose in DOSES:
+        people = [who(n, dose) for n in range(PIECES)]
+        assert len({k for role, k in people if role == "target"}) == dose
+        assert people[CHANGED:] == [who(n, 0) for n in range(CHANGED, PIECES)]
+        assert sum(role == "target" for role, _ in people) == (CHANGED if dose else 0)
