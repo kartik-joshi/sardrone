@@ -24,6 +24,15 @@ help in both directions. A team can photograph the new ground for nothing; filmi
    and the report must not say so.
 7. Known limits: cut-outs, not individuals: several may show the same volunteer, also in the test half of SARD.
    Ground pieces were chosen with the labels, as pieces without people. Two drones, one small detector.
+
+RESULT, 15 December 2026, all 24 trainings: MIXED. New people add in one direction only.
+                       d0     d5    d20   d100   d100 minus d0
+    HERIDAL -> SARD   75.6   81.3   83.5   85.4   +9.8 (+5.7 to +14.0)
+    SARD -> HERIDAL   84.6   86.1   84.3   85.6   +1.0 (-2.5 to +5.0)
+Second question, HERIDAL -> SARD only: the smallest dose that keeps half of the gain is 5 people, +5.7, but its
+interval (-2.2 to +13.4) includes zero. 20 people: +7.9 (+2.1 to +14.7). This does not show that 5 or 20 are as
+good as 100. SARD -> HERIDAL: a gain of up to about 5 points is not ruled out.
+Recomputed with separate code: same; the first answer is the same at 0.1, 0.5 and 1.0 wrong flags.
 """
 
 from __future__ import annotations
