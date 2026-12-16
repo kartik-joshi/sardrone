@@ -41,6 +41,19 @@ Known beforehand: the numbers of `doses.py` and `third.py`, NOMAD's labels, and 
    Where `ground` finds 95 % or more there is no room to gain, and B and C are "no room to tell".
 8. Limits: two sources differ in many ways, so C would show THAT the source matters and not WHY. Actors, one small
    detector, cut-outs, ground pieces chosen with the labels.
+
+RESULT, 16 December 2026, all 18 trainings, 279 pictures of 47 new people in new places.
+                      control  ground   both   A. ground minus control    B. both minus ground
+    HERIDAL -> NOMAD     61.5    71.7   81.0   +10.2 (+2.9 to +17.4)      +9.3 (+4.5 to +14.3)
+    SARD -> NOMAD        73.6    73.7   79.2    +0.1 (-7.4 to +8.4)       +5.5 (-2.9 to +14.0)
+A. MIXED: the new ground clearly helped from HERIDAL only.
+B. New people add from HERIDAL; from SARD undecided.
+C. The prediction is NOT supported: -3.8 (-13.5 to +5.4), and the mean points the other way.
+Recomputed with separate code: same. No crash, no training repeated. The 24 empty pieces that drew wrong flags most
+often were looked at again: no person seen.
+Afterwards, NOT one of the questions above: new ground and new people together (`both` minus `control`) gave +19.5
+(+12.3 to +27.1) from HERIDAL and +5.6 (+2.8 to +8.5) from SARD, and was higher at 0.05, 0.1, 0.5 and 1.0 wrong flags
+too. `both` was also the higher of the two in the four earlier cases (`transplant.py`, `third.py`).
 """
 
 from __future__ import annotations
