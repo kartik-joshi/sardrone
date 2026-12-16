@@ -40,6 +40,19 @@ Known beforehand: the results of all earlier modules, also `fair.py` on these sa
 9. Limits: gains under about 5 points will probably stay undecided. `real` has 300 pieces with people, the others 600; a
    better recipe for few photos may exist. One small detector, actors, one new drone. The same test pieces were
    used in `fair.py`.
+
+RESULT, 16 December 2026, 35 of 35 trainings: UNDECIDED FOUR TIMES, SO BY RULE 8 PLANTING IS DROPPED as a way to train
+detectors. Share of the new drone's people found:
+
+       photos   control   real   mixed   planted     A. planted minus real     B. mixed minus real
+            5      73.5   79.2    79.9      79.9      +0.6 (-2.7 to +4.4)       +0.6 (-2.4 to +3.7)
+           20      73.5   80.4    80.4      81.1      +0.7 (-3.8 to +6.0)       +0.0 (-2.9 to +3.4)
+
+   This does not show that planting is equal or useless: a gain of up to about 4 points with 5 photos is not ruled out.
+   Computed again with separate code: the same, to a few tenths at the ends of the intervals.
+   Not planned, so only a hint: against `control`, 5 real photos +5.7 (-0.3 to +12.4), 20 real photos +6.9 (+1.1 to
+   +12.3); 20 photos against 5, +1.2 (-3.1 to +5.6). No way of using the photos leads at every rate of wrong flags
+   (0.05 to 1.0), and at 1.0 the gain over `control` is nearly gone.
 """
 
 from __future__ import annotations
