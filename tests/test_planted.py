@@ -206,3 +206,23 @@ def test_the_fair_test_keeps_places_apart_and_resamples_whole_people():
     one, zero = np.ones((3, 60)), np.zeros((3, 60))
     assert fair.prediction((one, zero), (zero, zero), who) == (100.0, 100.0, 100.0)
     assert fair.prediction((one, zero), (one, zero), who) == (0.0, 0.0, 0.0)
+
+
+def test_few_photos_arms_differ_only_in_what_the_rules_say():
+    from pathlib import Path
+
+    from sardrone.planted.scarce import BUDGETS, HALF, PIECES, budget, recipe, verdict
+
+    for n in range(PIECES):
+        if n < HALF:
+            assert recipe("real", n) == recipe("mixed", n) == ("real", "own")
+        else:
+            assert recipe("real", n)[1] == recipe("mixed", n)[1] == recipe("planted", n)[1] == "ground"
+            assert recipe("real", n)[0] == "nobody"
+    assert sum(recipe("mixed", n)[0] == "new" for n in range(PIECES)) == HALF // 2
+    assert all(recipe("planted", n)[0] != "real" for n in range(PIECES))
+    photos = {Path(f"Actor{person:03d}_{n}.jpg"): [(0, 0, 9, 9)] for person in range(30) for n in range(6)}
+    chosen = budget(photos, np.random.default_rng(0))
+    assert len({p.name[:8] for p in chosen}) == len(chosen) == max(BUDGETS)
+    assert [verdict(0.8, *x) for x in ((1, 5), (-5, -1), (-1, 5))] == ["better", "worse", "undecided"]
+    assert verdict(0.96, 1, 5) == "no room to tell"
