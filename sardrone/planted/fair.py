@@ -22,10 +22,13 @@ Known beforehand: the numbers of `doses.py` and `third.py`, NOMAD's labels, and 
 3. Three draws, each with new donors, pieces and training seed, shared by its arms: 18 trainings.
 4. Other people in the pictures (NOMAD labels only its actor) were looked for with detector v21, score 0.15 or more. Its
    6,231 finds were grouped by likeness and one of each of the 2,659 groups was looked at by eye. Two spots may hold
-   people (two umbrellas, two still figures in a pit), 12 pictures of the training part; none was seen in the test part.
-   Empty pieces keep clear of them (`BYSTANDERS`). The detector found 471 of the 583 labelled people, so it can miss
-   others: the 400 empty test pieces are also looked at one by one before any training. A person found there is added to
-   the list and the test pieces are made again.
+   people: two umbrellas (person 35, test part) and two still figures in a pit (person 50, training part), 6 pictures
+   each. Empty pieces keep clear of them (`BYSTANDERS`). The detector found 471 of the 583 labelled people, so it can
+   miss others: the 400 empty test pieces are also looked at one by one before any training. A person found there is
+   added to the list and the test pieces are made again.
+   Done on 15 December 2026, before any training: no person seen in the 400 pieces (looked at in a quarter of their
+   size, 18 of them larger). The first version of this rule wrongly put all 12 pictures in the training part; only the
+   text was wrong, the list and the pieces are the same.
 5. Test: every labelled person of the test part, and 400 empty pieces from it. Measure as before: people found at 0.25
    wrong flags per empty piece.
 6. Intervals (95 %): draws resampled, and PEOPLE resampled with all their pictures.
