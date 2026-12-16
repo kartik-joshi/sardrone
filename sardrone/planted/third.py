@@ -98,10 +98,11 @@ def make_test() -> None:
     (folder / "items.json").write_text(json.dumps(rows))
 
 
-def make_direction(root, source: str, photos: dict, rng) -> None:
-    side, people = transplant.PIECE, doses.cut_people(source, TARGET, photos, rng, spare=10)
+def make_direction(root, source: str, photos: dict, rng, target: str = TARGET, empty: dict | None = None) -> None:
+    """`empty`: the target's photos and what to keep clear of when its ground is cut; default: the complete photos."""
+    side, people = transplant.PIECE, doses.cut_people(source, target, photos, rng, spare=10)
     doses.make_shared(root, photos[source], rng)
-    grounds = {"control": photos[source], "target": complete(photos[TARGET])}
+    grounds = {"control": photos[source], "target": complete(photos[target]) if empty is None else empty}
     for n in range(doses.PIECES):
         ground = {}
         for where, pool in grounds.items():

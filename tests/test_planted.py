@@ -195,3 +195,14 @@ def test_a_third_drone_gain_is_never_read_as_proof():
     block = blocks_of([{"kind": "real", "photo": f"{n // 2:03d}"} for n in range(80)] + [{"kind": "plain", "photo": "999"}])
     assert len(block) == 80 and np.bincount(block).tolist() == [8] * 10
     assert blocked(np.ones((3, 80)), np.zeros((3, 80)), block) == (100.0, 100.0, 100.0)
+
+
+def test_the_fair_test_keeps_places_apart_and_resamples_whole_people():
+    from sardrone.planted import fair
+
+    assert not set(fair.TRAINING) & set(fair.TEST)
+    assert fair.person_of("Actor007_a50_f0120.jpg") == 7
+    who = np.repeat(np.arange(10), 6)
+    one, zero = np.ones((3, 60)), np.zeros((3, 60))
+    assert fair.prediction((one, zero), (zero, zero), who) == (100.0, 100.0, 100.0)
+    assert fair.prediction((one, zero), (one, zero), who) == (0.0, 0.0, 0.0)
