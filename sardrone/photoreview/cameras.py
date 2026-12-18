@@ -6,7 +6,7 @@
 Rules, written and committed on 9 December 2026 before any detector was run on these photos with
 the enlarged view (v0 was scored on both sets earlier, by mAP with other cut-offs, see README):
 
-1. Sets. WiSARD: the colour photos of one real search flight at Mt Erie, USA (University of
+1. Sets. WiSARD: the colour photos of one flight at Mt Erie, USA (University of
    Washington), 264 photos of 3840 x 2160 with 1,022 people. SARD: 1,983 frames of 1920 x 1080
    from drone video in Croatia (Sambolek and Ivasic-Kos), 6,532 people, 2 frames without anyone. Other cameras, other
    places and other heights than HERIDAL. Nobody trained v21 or YOLO26m on them.

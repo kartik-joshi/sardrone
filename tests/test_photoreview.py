@@ -359,6 +359,17 @@ def test_the_scan_looks_the_way_its_detector_was_tested(tmp_path, monkeypatch, a
     assert seen == [detector, enlarged] and data["detector"] == detector
 
 
+def test_a_new_computer_is_told_how_to_fetch_the_detector(tmp_path, monkeypatch, capsys):
+    from sardrone.photoreview import scan as module
+
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    photo(tmp_path / "in" / "a.jpg")
+    assert main(["scan", str(tmp_path / "in"), "--out", str(tmp_path / "out"), "--device", "cpu"]) == 1
+    said = capsys.readouterr().err
+    assert module.DEFAULT_URL in said and module.DEFAULT_SHA256 in said and str(tmp_path / "runs" / "pretrained" / "yolo26m.pt") in said
+    assert not (tmp_path / "runs").exists() and not (tmp_path / "out").exists()  # nothing is fetched or made by itself
+
+
 def test_wisard_labels_become_pixel_boxes(tmp_path, monkeypatch):
     from sardrone.photoreview import cameras
 

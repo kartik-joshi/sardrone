@@ -33,7 +33,9 @@ switched off.
   different photo under a known name is refused.
 - **Photos moved to another disk:** add `--photos FOLDER` to `open`.
 - **On another computer:** it also needs the published `yolo26m.pt` (44 MB, from
-  github.com/ultralytics/assets, release v8.4.0; SHA-256 `401cea9a…b7d0b7`) in `runs/pretrained/`. So far it has only been run on a Mac. The code avoids what we know fails on Windows, but
+  github.com/ultralytics/assets, release v8.4.0) in `runs/pretrained/`. The first scan
+  without it stops and prints the two commands to fetch it and how to check its SHA-256;
+  nothing is downloaded by itself. So far it has only been run on a Mac. The code avoids what we know fails on Windows, but
   nobody has tried it there.
 
 JPEG, PNG and TIFF photos are checked. Videos, raw and HEIC files are not, and the program
