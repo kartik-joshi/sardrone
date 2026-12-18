@@ -76,12 +76,13 @@ def weights_dir() -> Path:
 
 
 def train(export_dir: Path, version: str, config: TrainConfig | None = None,
-          train_root: Path = DEFAULT_TRAIN_ROOT, commit=("unknown", False), resume: bool = False) -> dict:  # fmt: skip
+          train_root: Path = DEFAULT_TRAIN_ROOT, commit=("unknown", False), resume: bool = False, base: str | None = None) -> dict:  # fmt: skip
     """Run one training and write run.json. Returns the run record.
 
     `resume=True` continues an interrupted run from its `weights/last.pt`
     (the last finished epoch, with the optimizer state), using the settings
-    saved in that checkpoint; run.json then says so."""
+    saved in that checkpoint; run.json then says so. `base` is a weights file to
+    start from instead of BASE_WEIGHTS."""
     import torch
     import ultralytics
     from ultralytics import YOLO
@@ -98,7 +99,7 @@ def train(export_dir: Path, version: str, config: TrainConfig | None = None,
             raise FileNotFoundError(f"nothing to resume: {last} does not exist")
         results = YOLO(str(last)).train(resume=True)
     else:
-        model = YOLO(str(weights_dir() / BASE_WEIGHTS))  # downloaded here on first use
+        model = YOLO(base or str(weights_dir() / BASE_WEIGHTS))  # downloaded here on first use
         results = model.train(
             data=str(export_dir / "dataset.yaml"),
             project=str(run_dir.parent),
@@ -116,7 +117,7 @@ def train(export_dir: Path, version: str, config: TrainConfig | None = None,
         "export_hash": export["hash"],
         "train_images": export["splits"]["train"]["images"],
         "val_images": export["splits"]["val"]["images"],
-        "base_weights": BASE_WEIGHTS,
+        "base_weights": base or BASE_WEIGHTS,
         "config": asdict(config),
         "val_metrics": metrics,  # Ultralytics' own validation numbers, on the val split
         "minutes": round((time.monotonic() - started) / 60, 1),  # of this process only, if resumed

@@ -38,6 +38,10 @@ agent = ["cohere>=5.13"]
 [tool.setuptools.packages.find]
 include = ["sardrone*"]
 
+[tool.setuptools.package-data]
+"sardrone.photoreview" = ["page.html"]
+"sardrone.searchmap" = ["static/*", "demo/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Third-party noise from FiftyOne and its dependencies, not from this project.
