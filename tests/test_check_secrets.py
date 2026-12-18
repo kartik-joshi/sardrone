@@ -83,9 +83,16 @@ def test_push_blocks_private_files_and_private_branches(repo):
     base = git(repo, "rev-parse", "HEAD").strip()
     stage(repo, "private/notes.md", "draft\n")
     git(repo, "commit", "-q", "-m", "private")
+    stage(repo, "docs/DRAFT.md", "draft\n")
+    git(repo, "commit", "-q", "-m", "draft")
     tip = git(repo, "rev-parse", "HEAD").strip()
-    findings = cs.check_push([f"{base}..{tip}"], ["phase5-cluemem"])
-    assert any("private material" in f for f in findings)
+    assert not any("private branch" in f for f in cs.check_push([f"{base}..{tip}"], ["my-draft"]))
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "private-branches").write_text("# never pushed\nmy-draft\n")
+    (repo / ".git" / "info" / "private-files").write_text("^docs/DRAFT\\.md$\n")
+    findings = cs.check_push([f"{base}..{tip}"], ["my-draft"])
+    assert any(f.startswith("private/notes.md: private material") for f in findings)
+    assert any(f.startswith("docs/DRAFT.md: private material") for f in findings)
     assert any("private branch" in f for f in findings)
 
 
@@ -123,6 +130,6 @@ def test_generic_mode_skips_sardrone_private_rules_but_not_secrets(repo):
     stage(repo, "private/notes.md", "draft\n")
     git(repo, "commit", "-q", "-m", "private")
     tip = git(repo, "rev-parse", "HEAD").strip()
-    assert cs.check_push([f"{base}..{tip}"], ["phase5-cluemem"], generic=True) == []
+    assert cs.check_push([f"{base}..{tip}"], ["my-draft"], generic=True) == []
     stage(repo, "app.py", f"token = '{FAKE_GITHUB}'\n")
     assert any("GitHub token" in f for f in cs.check_staged(generic=True))

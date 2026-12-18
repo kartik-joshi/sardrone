@@ -9,6 +9,11 @@ search.** It supports planning beside the team's own procedures. It does not
 control a drone. A searched area is never "cleared": its chance only gets
 smaller.
 
+![The search map with distance rings, one searched area and the areas worth searching next](images/search_map.jpg)
+
+*The invented demo case: distance rings for a hiker, one area searched carefully (hatched), and the
+areas worth searching next (numbered). Every place and name in it is made up.*
+
 ## Start it
 
 From the repository folder, with the project's Python environment:
