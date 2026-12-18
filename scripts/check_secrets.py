@@ -51,10 +51,10 @@ PATTERNS = {
     "private IP address": r"\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b",
 }
 ALWAYS_BLOCKED_FILES = r"(^|/)\.env(\..*)?$|\.(pem|key|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)(\.pub)?$|(^|/)credentials(\.json)?$"
-# Private material: blocked at PUSH time only, so local private branches can still commit it.
-PRIVATE_FILES = (r"^private/|^docs/PLAN\.md$|^docs/PHASE5|^docs/RELATED_WORK\.md$|^docs/CLUEWORLD|"
-                 r"^runs/(?!.*\.gitkeep$)|^data/(?!.*\.gitkeep$)|sardrone/clueworld/")  # fmt: skip  (.gitkeep placeholders are fine)
-PRIVATE_BRANCHES = ("phase5-cluemem",)
+# Private material: blocked at PUSH time only, so local private branches can still commit it. The names of
+# private docs and branches are not written here, which would publish them: one per line in
+# .git/info/private-files (regular expressions) and .git/info/private-branches, never committed.
+PRIVATE_FILES = r"^private/|^runs/(?!.*\.gitkeep$)|^data/(?!.*\.gitkeep$)"  # .gitkeep placeholders are fine
 MAX_BYTES = 10 * 1024 * 1024
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".heic")
 ALLOW = "allow-secret"
@@ -66,6 +66,17 @@ def git(*args: str, binary: bool = False):
 
 
 GLOBAL_PATTERNS = Path.home() / ".config" / "git-hooks" / "secret-patterns"
+
+
+def info_lines(name: str) -> list[str]:
+    """Lines of .git/info/<name>, without blanks and comments; [] if there is no such file."""
+    path = Path(git("rev-parse", "--git-common-dir").strip()) / "info" / name
+    lines = path.read_text().splitlines() if path.exists() else []
+    return [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#")]
+
+
+def private_files() -> str:
+    return "|".join([PRIVATE_FILES, *info_lines("private-files")])
 
 
 def local_patterns() -> dict[str, str]:
@@ -136,11 +147,11 @@ def image_has_gps(data: bytes) -> bool:
 
 
 def check_files(files: list[str], read, private_too: bool, max_bytes: int = MAX_BYTES) -> list[str]:
-    found = []
+    found, private = [], private_files() if private_too else ""
     for f in files:
         if re.search(ALWAYS_BLOCKED_FILES, f):
             found.append(f"{f}: file type that holds secrets")
-        if private_too and re.search(PRIVATE_FILES, f):
+        if private_too and re.search(private, f):
             found.append(f"{f}: private material (must not be pushed to the public repo)")
         data = read(f)
         if data is None:
@@ -172,7 +183,7 @@ def check_staged(generic: bool = False) -> list[str]:
 def check_push(ranges: list[str], branches: list[str], generic: bool = False) -> list[str]:
     """`generic`: for any repo (the machine-wide hook): no sardrone-specific
     private folders or branches, and the larger size limit."""
-    findings = [] if generic else [f"branch {b}: private branch, never pushed" for b in branches if b in PRIVATE_BRANCHES]
+    findings = [] if generic else [f"branch {b}: private branch, never pushed" for b in branches if b in info_lines("private-branches")]
     patterns = {**PATTERNS, **local_patterns()}
     for rng in ranges:
         findings += scan_lines(added_lines(git("log", "-p", "-U0", "--no-color", "--format=", rng)), patterns)

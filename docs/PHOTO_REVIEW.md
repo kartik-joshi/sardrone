@@ -9,6 +9,11 @@ installed.
 two drones it was not chosen with, it marked 80 % of the people, so about 1 in 5 were missed. "Nothing flagged" never means "nobody is there", so every
 photo still has to be looked through by a person.
 
+![The photo review checking a flag: a close-up of a person lying in a field, and the whole photo](images/photo_review.jpg)
+
+*Checking a flag. Left, a close-up of the spot; right, where it is in the whole photo. Photo: HERIDAL
+test set, Pasi Pyrrö, CC BY 3.0.*
+
 ## Start it
 
 Needs this repository's Python environment with the detector (see the

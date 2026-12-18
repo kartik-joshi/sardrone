@@ -16,6 +16,22 @@ detector looking at the camera image; no ground truth reaches the mission.
 The drone has seen a person, descends and circles to confirm, then reports
 the position.*
 
+## For search and rescue teams: two prototypes and a study
+
+- **[Photo review](docs/PHOTO_REVIEW.md):** after a flight, it looks through a folder of drone photos on a laptop and
+  shows the spots that may be a person, most likely first; a person decides about each one. Offline. On photos from two
+  drones it was not chosen with, it marked 80 % of the people, so it misses about 1 in 5. The published YOLO26m did that;
+  the same model trained on HERIDAL did worse there (73 % and 62 %).
+- **[Search map](docs/SEARCH_MAP.md):** an offline probability map for a search manager, from published distance tables,
+  lowered where teams have searched. Planning support only: a searched area is never "cleared".
+- **[Planted people](docs/PLANTED.md):** a study of what a detector needs from a new drone, with real people pasted into
+  other drones' pictures. 161 trainings, rules fixed before each result; planting turned out not to be a better way to
+  train.
+
+Neither prototype has been used in a real search or tried by a rescue team.
+
+<img src="docs/images/photo_review.jpg" alt="The photo review checking a flag in a drone photo" width="640">
+
 ## What it found
 
 **1. Training on simulation alone made the detector worse on real images
@@ -138,20 +154,6 @@ models trained with 300 SARD photos scored below the untrained one (tiled:
 the people). On WiSARD's thermal images, colour-only models still find some
 people (untrained: 0.15).
 [docs/results/extra_real.csv](docs/results/extra_real.csv)
-
-## For search and rescue teams: two prototypes and a study
-
-- **[Photo review](docs/PHOTO_REVIEW.md):** after a flight, it looks through a folder of drone photos on a laptop and
-  shows the spots that may be a person, most likely first; a person decides about each one. Offline. On photos from two
-  drones it was not chosen with, it marked 80 % of the people, so it misses about 1 in 5. The published YOLO26m did that;
-  the same model trained on HERIDAL did worse there (73 % and 62 %).
-- **[Search map](docs/SEARCH_MAP.md):** an offline probability map for a search manager, from published distance tables,
-  lowered where teams have searched. Planning support only: a searched area is never "cleared".
-- **[Planted people](docs/PLANTED.md):** a study of what a detector needs from a new drone, with real people pasted into
-  other drones' pictures. 161 trainings, rules fixed before each result; planting turned out not to be a better way to
-  train.
-
-Neither prototype has been used in a real search or tried by a rescue team.
 
 ## How it fits together
 
@@ -322,40 +324,15 @@ See [plugins/sim2real_gap](plugins/sim2real_gap). Run on two real drone
 datasets, it shows they are 98 % separable, nearly as much as simulated
 against real (100 %).
 
-## What's next
+## Status
 
-Parked on 18 December 2026. The open items were closed with the label
-`parked`, each with a note on where it stopped; reopen one to pick it up.
-Each item is an issue in the
-[v2 milestone](https://github.com/kartik-joshi/sardrone/milestone/1):
-
-1. ~~**Tiled detection** on full-resolution images.~~ Done: up to +0.14
-   mAP@0.5 on HERIDAL (finding 6), with cut-offs chosen on real photos.
-   ([#1](https://github.com/kartik-joshi/sardrone/issues/1))
-2. ~~**Untangle v8:** more simulation, or a smaller real share?~~ Done: the real share. With all simulated frames and 4.6 % real, SARD is back to 0.544, in v4's range. ([#2](https://github.com/kartik-joshi/sardrone/issues/2))
-3. ~~**Protect more of the network**~~ Done: freezing up to the detection layer keeps 0.435 on real photos from simulation alone. ([#3](https://github.com/kartik-joshi/sardrone/issues/3))
-   With real images added, freezing costs nothing and holds up down to 100 of them (0.556 on SARD); at 50, both recipes fall to 0.42 to 0.44, about what freezing gives with no real images. ([#14](https://github.com/kartik-joshi/sardrone/issues/14))
-4. ~~**Richer simulated content:**~~ Done (v13): real vehicle and rock meshes and more bodies gave 0.614 on SARD and far fewer car false alarms; the images are still 100 % separable from real. Vegetation and uneven terrain are still to try. ([#4](https://github.com/kartik-joshi/sardrone/issues/4))
-5. **A better confirmation rule** for the low second pass. ([#5](https://github.com/kartik-joshi/sardrone/issues/5))
-6. **The agent:** 12 harder missions are written and scored for keyword
-   rules (1 of 12); repeat runs, the newer model and model scores on the
-   new set wait for the Cohere key's monthly limit to reset ([#6](https://github.com/kartik-joshi/sardrone/issues/6),
-   [#7](https://github.com/kartik-joshi/sardrone/issues/7)). ~~Flying the simulated drone from a sentence~~ Done
-   ([#8](https://github.com/kartik-joshi/sardrone/issues/8)): three PX4 flights with the keyword agent, two right and
-   the expected miss ("report anyone sitting"); the language-model flights
-   follow the limit reset.
-7. **Real drone video:** one flight (WiSARD's sample, colour and
-   thermal) is now a test set (finding 7); continuous video for the tracker
-   is still to find. ([#9](https://github.com/kartik-joshi/sardrone/issues/9))
-8. **The whole pipeline** end to end with one command. ([#10](https://github.com/kartik-joshi/sardrone/issues/10))
-9. ~~**A FiftyOne plugin**~~ Done: [plugins/sim2real_gap](plugins/sim2real_gap)
-   measures how different two image sets look on any dataset ([#11](https://github.com/kartik-joshi/sardrone/issues/11)), and **the simulated dataset on Hugging Face**
-   ([#12](https://github.com/kartik-joshi/sardrone/issues/12)).
-10. ~~**Photo triage for search-and-rescue teams**~~ Done as a prototype:
-    [docs/PHOTO_REVIEW.md](docs/PHOTO_REVIEW.md). Not yet tried by a team.
-    ([#13](https://github.com/kartik-joshi/sardrone/issues/13))
-
-Details in [docs/report.md](docs/report.md), section 7.
+Parked on 18 December 2026. The work is complete as it stands; the open items were closed with the
+label [`parked`](https://github.com/kartik-joshi/sardrone/issues?q=label%3Aparked), each with a note
+on where it stopped, and can be reopened. Done along the way: tiled detection (finding 6), the
+untangling of v8, frozen layers with few real images, richer simulated content (v13), the
+[FiftyOne plugin](plugins/sim2real_gap) and the two prototypes above. Not done: publishing the
+simulated dataset on Hugging Face ([#12](https://github.com/kartik-joshi/sardrone/issues/12)).
+The full account is in [docs/report.md](docs/report.md), section 7.
 
 ## Licences and credits
 
