@@ -19,6 +19,20 @@ ENLARGED = ("v21", "yolo26s", "yolo26m")  # these look at the photo enlarged 1.2
 CROP_PX = 320  # side of the square shown to the reviewer, in photo pixels (larger for a large box)
 
 
+DEFAULT_URL = f"https://github.com/ultralytics/assets/releases/download/v8.4.0/{VERSION}.pt"
+DEFAULT_SHA256 = "401cea9ab23ad19246ff7744859816bc599f350e93c9dd30367b6f0a0745d0b7"  # 44,255,705 bytes
+
+
+def missing_default() -> str:
+    """What to do when the detector the page was tested with is not on this computer. Nothing is downloaded by itself."""
+    target = ROOT / "runs" / "pretrained" / f"{VERSION}.pt"
+    return (f"the detector is not on this computer yet. Fetch it once (44 MB), then scan again:\n"
+            f"    mkdir -p '{target.parent}'\n"
+            f"    curl -L -o '{target}' {DEFAULT_URL}\n"
+            f"Check it before use: its SHA-256 must be {DEFAULT_SHA256}\n"
+            f"    shasum -a 256 '{target}'")  # fmt: skip
+
+
 def load_model(version_or_weights: str):
     os.environ.setdefault("YOLO_OFFLINE", "true")  # otherwise the library sends usage statistics when it can
     from ultralytics import YOLO
@@ -31,6 +45,8 @@ def load_model(version_or_weights: str):
     elif version_or_weights in ENLARGED:  # on another computer: copy the weights file here
         version_or_weights = str(ROOT / "runs" / ("train/v21/weights/best.pt" if version_or_weights == "v21" else f"pretrained/{version_or_weights}.pt"))
     if not Path(version_or_weights).exists():
+        if version_or_weights == str(ROOT / "runs" / "pretrained" / f"{VERSION}.pt"):  # the default, on a new computer
+            raise FileNotFoundError(missing_default())
         raise FileNotFoundError(f"no trained detector {version_or_weights!r}: neither {run} nor a weights file")
     return YOLO(version_or_weights)
 

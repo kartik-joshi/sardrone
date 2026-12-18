@@ -37,8 +37,8 @@ def main(argv=None) -> int:
                 parser.error("--detector needs its own --cutoff: scores of two detectors cannot be compared")
             detector = args.detector or VERSION
             check_folders(args.folder, args.out)
+            model, device = load_model(detector), args.device or best_device()  # first, so a missing detector leaves no folder
             held = Review.hold(args.out)  # noqa: F841 - released when the program ends
-            model, device = load_model(detector), args.device or best_device()
             enlarged = detector in ENLARGED or Path(detector).name.startswith("yolo26")
             review = scan(args.folder, args.out, lambda image: find_people(model, image, device, enlarged),
                           cutoff=CUTOFF if args.cutoff is None else args.cutoff, detector=detector)  # fmt: skip
