@@ -131,13 +131,27 @@ many people (v6 recall 0.29 to 0.55) at lower precision (0.49 to 0.30).
 [docs/results/tiled.md](docs/results/tiled.md)
 
 **7. A third real dataset: fine-tuning on one real dataset did not carry
-over.** On WiSARD (one real search flight, 4K colour, 1,022 people), the
+over.** On WiSARD (one flight, 4K colour, 1,022 people), the
 models trained with 300 SARD photos scored below the untrained one (tiled:
 0.14 and 0.15 against 0.31). The real images taught SARD's footage, not
 "real". The untrained model with tiling did best (0.314; it finds 60 % of
 the people). On WiSARD's thermal images, colour-only models still find some
 people (untrained: 0.15).
 [docs/results/extra_real.csv](docs/results/extra_real.csv)
+
+## For search and rescue teams: two prototypes and a study
+
+- **[Photo review](docs/PHOTO_REVIEW.md):** after a flight, it looks through a folder of drone photos on a laptop and
+  shows the spots that may be a person, most likely first; a person decides about each one. Offline. On photos from two
+  drones it was not chosen with, it marked 80 % of the people, so it misses about 1 in 5. The published YOLO26m did that;
+  the same model trained on HERIDAL did worse there (73 % and 62 %).
+- **[Search map](docs/SEARCH_MAP.md):** an offline probability map for a search manager, from published distance tables,
+  lowered where teams have searched. Planning support only: a searched area is never "cleared".
+- **[Planted people](docs/PLANTED.md):** a study of what a detector needs from a new drone, with real people pasted into
+  other drones' pictures. 161 trainings, rules fixed before each result; planting turned out not to be a better way to
+  train.
+
+Neither prototype has been used in a real search or tried by a rescue team.
 
 ## How it fits together
 
@@ -310,7 +324,9 @@ against real (100 %).
 
 ## What's next
 
-v1.0 is complete; work continues. Each item is an issue in the
+Parked on 18 December 2026. The open items were closed with the label
+`parked`, each with a note on where it stopped; reopen one to pick it up.
+Each item is an issue in the
 [v2 milestone](https://github.com/kartik-joshi/sardrone/milestone/1):
 
 1. ~~**Tiled detection** on full-resolution images.~~ Done: up to +0.14
@@ -328,16 +344,16 @@ v1.0 is complete; work continues. Each item is an issue in the
    ([#8](https://github.com/kartik-joshi/sardrone/issues/8)): three PX4 flights with the keyword agent, two right and
    the expected miss ("report anyone sitting"); the language-model flights
    follow the limit reset.
-7. **Real drone video:** a real search flight (WiSARD's sample, colour and
+7. **Real drone video:** one flight (WiSARD's sample, colour and
    thermal) is now a test set (finding 7); continuous video for the tracker
    is still to find. ([#9](https://github.com/kartik-joshi/sardrone/issues/9))
 8. **The whole pipeline** end to end with one command. ([#10](https://github.com/kartik-joshi/sardrone/issues/10))
 9. ~~**A FiftyOne plugin**~~ Done: [plugins/sim2real_gap](plugins/sim2real_gap)
    measures how different two image sets look on any dataset ([#11](https://github.com/kartik-joshi/sardrone/issues/11)), and **the simulated dataset on Hugging Face**
    ([#12](https://github.com/kartik-joshi/sardrone/issues/12)).
-10. **Photo triage for search-and-rescue teams:** a prototype that ranks
-    drone photos by how likely they hold a person, built with the teams
-    who would use it. ([#13](https://github.com/kartik-joshi/sardrone/issues/13))
+10. ~~**Photo triage for search-and-rescue teams**~~ Done as a prototype:
+    [docs/PHOTO_REVIEW.md](docs/PHOTO_REVIEW.md). Not yet tried by a team.
+    ([#13](https://github.com/kartik-joshi/sardrone/issues/13))
 
 Details in [docs/report.md](docs/report.md), section 7.
 
@@ -364,6 +380,12 @@ Details in [docs/report.md](docs/report.md), section 7.
   Labeled Visual and Thermal Image Dataset for Wilderness Search and
   Rescue" (IROS 2022); MIT-style licence on the dataset's site. Only its
   one-flight sample is used, as a test set. Not redistributed here.
+- **NOMAD** (used by the planted-people study): Arturo Miguel Russell Bernal,
+  Walter Scheirer and Jane Cleland-Huang, "NOMAD: A Natural, Occluded,
+  Multi-scale Aerial Dataset, for Emergency Response Scenarios" (WACV 2024),
+  CC BY 4.0. 583 of its pictures are used; none is redistributed here.
+- **Ultralytics YOLO26** (the photo review's detector, used as published):
+  AGPL-3.0.
 - **3D models** from Gazebo Fuel (CC0 and CC BY 4.0): see
   [docs/ASSETS.md](docs/ASSETS.md). Not redistributed here.
 - **PX4-Autopilot:** BSD 3-Clause; its x500 model is referenced, not copied.

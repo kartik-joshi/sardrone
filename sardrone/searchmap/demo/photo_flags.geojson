@@ -1,0 +1,73 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -139.973366,
+     45.044092
+    ]
+   },
+   "properties": {
+    "photo": "invented_0001.jpg",
+    "confidence": 0.71,
+    "status": "confirmed",
+    "time": "2026-01-01T10:12:00Z",
+    "position_kind": "camera"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -139.970195,
+     45.047691
+    ]
+   },
+   "properties": {
+    "photo": "invented_0002.jpg",
+    "confidence": 0.64,
+    "status": "confirmed",
+    "time": "2026-01-01T10:14:30Z",
+    "position_kind": "ground"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -139.984781,
+     45.035094
+    ]
+   },
+   "properties": {
+    "photo": "invented_0003.jpg",
+    "confidence": 0.38,
+    "status": "rejected",
+    "time": "2026-01-01T10:08:00Z",
+    "position_kind": "camera"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -140.011415,
+     45.028795
+    ]
+   },
+   "properties": {
+    "photo": "invented_0004.jpg",
+    "confidence": 0.42,
+    "status": "unreviewed",
+    "time": null,
+    "position_kind": "camera"
+   }
+  }
+ ]
+}
