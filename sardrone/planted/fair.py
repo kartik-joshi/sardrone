@@ -54,6 +54,10 @@ often were looked at again: no person seen.
 Afterwards, NOT one of the questions above: new ground and new people together (`both` minus `control`) gave +19.5
 (+12.3 to +27.1) from HERIDAL and +5.6 (+2.8 to +8.5) from SARD, and was higher at 0.05, 0.1, 0.5 and 1.0 wrong flags
 too. `both` was also the higher of the two in the four earlier cases (`transplant.py`, `third.py`).
+
+NOTE added on 18 December 2026: the looks "by eye" in rule 4 and in the result (the 2,659 groups, the 400 empty test
+pieces, the 24 pieces looked at again) were made by an AI assistant from the pictures, not by a person. No person has
+repeated them yet.
 """
 
 from __future__ import annotations
@@ -71,6 +75,7 @@ from sardrone.planted import doses, pilot, third, transplant
 
 OUT = pilot.HERE / "runs" / "planted" / "fair"
 NOMAD = pilot.HERE / "data" / "real" / "nomad"
+PICTURES = pilot.Path(__file__).with_name("nomad_pictures.json")  # the 583 pictures used: file, person, NOMAD's download id
 ARMS, SOURCES, DRAWS, TARGET = third.ARMS, third.SOURCES, third.DRAWS, "nomad"
 TRAINING, TEST = ("Paintball", "Lake", "Farm", "Golf Course"), ("School", "Forest", "Quarry", "Field")
 NO_ROOM = 0.95
@@ -89,7 +94,7 @@ def kinds() -> dict[int, str]:
 
 def part(places) -> dict:
     """{picture: [box]} for the chosen pictures of these kinds of place."""
-    chosen, kind = {p["file"] for p in json.loads((NOMAD / "picture_list.json").read_text())}, kinds()
+    chosen, kind = {p["file"] for p in json.loads(PICTURES.read_text())}, kinds()
     out = {}
     for row in json.loads((NOMAD / "labels" / "annotations.json").read_text()):
         name = row["file_name"]
